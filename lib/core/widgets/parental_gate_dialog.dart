@@ -309,7 +309,7 @@ Future<void> showParentSettingsDialog(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Version ${updater.localVersionName} (Build ${updater.localVersionCode})',
+                              'Version ${updater.localVersionName} (Build ${updater.localVersionCode})${updater.currentPatchNumber != null ? ' · Patch #${updater.currentPatchNumber}' : ''}',
                               style: const TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w700),
                             ),
                             if (updateStatusMsg != null)
@@ -336,14 +336,17 @@ Future<void> showParentSettingsDialog(
                             side: const BorderSide(color: AppColors.neonGreen, width: 1.2),
                           ),
                         ),
-                        onPressed: updater.checking
+                        onPressed: (updater.checking || updater.patchDownloading)
                             ? null
                             : () async {
                                 sound.playTap();
-                                final found = await updater.checkForUpdate(silent: false);
+                                await updater.checkAndApplyAllUpdates(silent: false);
                                 if (!ctx.mounted) return;
-                                if (found != null) {
-                                  setDialogState(() => updateStatusMsg = 'Neue Version v${found.versionName}!');
+                                if (updater.patchReadyToRestart) {
+                                  setDialogState(() => updateStatusMsg = 'Update bereit zum Neustart!');
+                                  await showRestartToApplyUpdateDialog(ctx, updater, sound);
+                                } else if (updater.availableUpdate != null) {
+                                  setDialogState(() => updateStatusMsg = 'Neue Version v${updater.availableUpdate!.versionName}!');
                                   await showUpdateDialog(ctx, updater, sound);
                                 } else if (updater.lastError != null) {
                                   setDialogState(() => updateStatusMsg = updater.lastError);
@@ -351,7 +354,7 @@ Future<void> showParentSettingsDialog(
                                   setDialogState(() => updateStatusMsg = 'Joshbox ist aktuell!');
                                 }
                               },
-                        icon: updater.checking
+                        icon: (updater.checking || updater.patchDownloading)
                             ? const SizedBox(
                                 width: 16,
                                 height: 16,
@@ -359,7 +362,9 @@ Future<void> showParentSettingsDialog(
                               )
                             : const Icon(Icons.refresh_rounded, size: 18),
                         label: Text(
-                          updater.checking ? 'Prüfe...' : 'Nach Updates suchen',
+                          updater.patchDownloading
+                              ? 'Lädt Patch...'
+                              : (updater.checking ? 'Prüfe...' : 'Nach Updates suchen'),
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
                         ),
                       ),

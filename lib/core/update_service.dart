@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:shorebird_code_push/shorebird_code_push.dart';
 
 class UpdateInfo {
   final int versionCode;
@@ -46,9 +47,23 @@ class UpdateService extends ChangeNotifier {
   static const String manifestUrl =
       'https://github.com/plastikjava/joshbox/releases/latest/download/version.json';
 
-  int localVersionCode = 3;
-  String localVersionName = '1.2.0';
+  final ShorebirdUpdater _shorebird = ShorebirdUpdater();
 
+  int localVersionCode = 5;
+  String localVersionName = '1.4.0';
+  int? currentPatchNumber;
+
+  // Shorebird silent patch state
+  bool patchDownloading = false;
+  bool patchReadyToRestart = false;
+  bool _restartPromptShown = false;
+
+  bool get shouldAutoPromptRestart => patchReadyToRestart && !_restartPromptShown;
+  void markRestartPromptShown() {
+    _restartPromptShown = true;
+  }
+
+  // GitHub full-APK fallback state (used only when native/asset base release changes)
   UpdateInfo? availableUpdate;
   bool checking = false;
   bool downloading = false;
@@ -57,21 +72,96 @@ class UpdateService extends ChangeNotifier {
   String? _downloadedApkPath;
   int? _downloadedVersionCode;
 
+  bool get _shorebirdAvailable {
+    try {
+      return _shorebird.isAvailable;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> init() async {
     try {
       final info = await _channel.invokeMapMethod<String, dynamic>('getAppVersion');
       if (info != null) {
         localVersionCode = (info['versionCode'] as num?)?.toInt() ?? localVersionCode;
         localVersionName = (info['versionName'] as String?) ?? localVersionName;
-        notifyListeners();
       }
     } on MissingPluginException {
       // Safe fallback in unit tests or non-Android platforms
     } catch (_) {
       // Keep default version metadata
     }
-    // Silent background check so offline startup is never delayed or disrupted
-    unawaited(checkForUpdate(silent: true));
+
+    if (_shorebirdAvailable) {
+      try {
+        final current = await _shorebird.readCurrentPatch();
+        currentPatchNumber = current?.number;
+      } catch (_) {
+        // Ignore safely
+      }
+    }
+    notifyListeners();
+
+    unawaited(checkAndApplyAllUpdates(silent: true));
+  }
+
+  /// Checks Shorebird first (silently downloads any Dart patch in background),
+  /// then falls back to checking GitHub Releases for a full APK base update.
+  Future<void> checkAndApplyAllUpdates({bool silent = true}) async {
+    if (checking || patchDownloading) return;
+    if (patchReadyToRestart) {
+      notifyListeners();
+      return;
+    }
+
+    checking = true;
+    if (!silent) lastError = null;
+    notifyListeners();
+
+    // 1. Silent Shorebird OTA patch check & auto-download
+    if (_shorebirdAvailable) {
+      try {
+        final status = await _shorebird.checkForUpdate();
+        if (status == UpdateStatus.restartRequired) {
+          patchReadyToRestart = true;
+          checking = false;
+          notifyListeners();
+          return;
+        }
+        if (status == UpdateStatus.outdated) {
+          checking = false;
+          patchDownloading = true;
+          notifyListeners();
+          try {
+            await _shorebird.update();
+            patchReadyToRestart = true;
+            lastError = null;
+          } catch (_) {
+            if (!silent) lastError = 'Patch-Download fehlgeschlagen';
+          } finally {
+            patchDownloading = false;
+            notifyListeners();
+          }
+          if (patchReadyToRestart) return;
+        }
+      } catch (_) {
+        // Offline or unreachable — stay completely silent during auto-check
+      }
+    }
+
+    // 2. GitHub Releases fallback (for full native/asset base upgrades)
+    checking = false;
+    await checkForUpdate(silent: silent);
+  }
+
+  Future<bool> restartApp() async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('restartApp');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<UpdateInfo?> checkForUpdate({bool silent = true}) async {
@@ -133,7 +223,6 @@ class UpdateService extends ChangeNotifier {
     if (downloading) return InstallLaunchResult.error;
     lastError = null;
 
-    // Reuse already-downloaded APK if user just granted install permission
     if (hasDownloadedFileFor(info)) {
       return _launchInstaller(_downloadedApkPath!);
     }

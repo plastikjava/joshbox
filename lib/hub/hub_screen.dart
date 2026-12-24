@@ -95,7 +95,17 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
       listenable: Listenable.merge([widget.appState, widget.updater]),
       builder: (context, _) {
         final s = widget.appState;
+        final patchReady = widget.updater.patchReadyToRestart;
         final hasUpdate = widget.updater.availableUpdate != null;
+
+        if (widget.updater.shouldAutoPromptRestart) {
+          widget.updater.markRestartPromptShown();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            widget.sound.playPowerUp();
+            showRestartToApplyUpdateDialog(context, widget.updater, widget.sound);
+          });
+        }
         return Scaffold(
           backgroundColor: AppColors.bgDeep,
           body: Stack(
@@ -210,7 +220,27 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
                             ),
                           ),
                           const SizedBox(width: 12),
-                          if (hasUpdate) ...[
+                          if (patchReady) ...[
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.neonGreen,
+                                foregroundColor: AppColors.bgDeep,
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                                elevation: 8,
+                              ),
+                              onPressed: () {
+                                widget.sound.playTap();
+                                showRestartToApplyUpdateDialog(context, widget.updater, widget.sound);
+                              },
+                              icon: const Icon(Icons.restart_alt_rounded, size: 20),
+                              label: const Text(
+                                'Neu starten!',
+                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                          ] else if (hasUpdate) ...[
                             ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.neonGreen,

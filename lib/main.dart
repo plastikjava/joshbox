@@ -64,6 +64,7 @@ class _JoshboxAppState extends State<JoshboxApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      unawaited(widget.updater.checkAndApplyAllUpdates(silent: true));
     }
   }
 

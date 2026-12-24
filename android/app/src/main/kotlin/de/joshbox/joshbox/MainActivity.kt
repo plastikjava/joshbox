@@ -4,6 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.content.FileProvider
@@ -50,6 +53,24 @@ class MainActivity : FlutterActivity() {
                         val dir = File(cacheDir, "updates")
                         if (!dir.exists()) dir.mkdirs()
                         result.success(dir.absolutePath)
+                    }
+
+                    "restartApp" -> {
+                        try {
+                            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+                            if (launchIntent?.component != null) {
+                                val restartIntent = Intent.makeRestartActivityTask(launchIntent.component)
+                                startActivity(restartIntent)
+                                result.success(true)
+                                Handler(Looper.getMainLooper()).postDelayed({
+                                    Process.killProcess(Process.myPid())
+                                }, 120)
+                            } else {
+                                result.success(false)
+                            }
+                        } catch (e: Exception) {
+                            result.error("RESTART_ERROR", e.message, null)
+                        }
                     }
 
                     "installApk" -> {
