@@ -90,8 +90,13 @@ git push origin main
 if ($LASTEXITCODE -ne 0) { throw "git push fehlgeschlagen!" }
 
 Write-Host "==> GitHub Release $tag" -ForegroundColor Cyan
-gh release view $tag *> $null
-if ($LASTEXITCODE -eq 0) {
+$prevErr = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+gh release view $tag 2>&1 | Out-Null
+$releaseExists = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = $prevErr
+
+if ($releaseExists) {
     gh release upload $tag $OutApk $ManifestPath --clobber
     gh release edit $tag --notes $Changelog --title "Joshbox $tag" --latest
 } else {
