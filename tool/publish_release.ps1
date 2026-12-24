@@ -47,9 +47,10 @@ Write-Host "==> flutter test" -ForegroundColor Cyan
 & $Flutter test
 if ($LASTEXITCODE -ne 0) { throw "flutter test fehlgeschlagen!" }
 
-Write-Host "==> flutter build apk --release" -ForegroundColor Cyan
-& $Flutter build apk --release
-if ($LASTEXITCODE -ne 0) { throw "flutter build apk fehlgeschlagen!" }
+Write-Host "==> shorebird release android (Flutter 3.38.5)" -ForegroundColor Cyan
+$Shorebird = "$env:USERPROFILE\.shorebird\bin\shorebird.bat"
+& $Shorebird release android --artifact apk --flutter-version=3.38.5 --no-confirm
+if ($LASTEXITCODE -ne 0) { throw "shorebird release android fehlgeschlagen!" }
 
 $ApkDir = Join-Path $RepoRoot "build\app\outputs\flutter-apk"
 $SourceApk = Join-Path $ApkDir "app-release.apk"

@@ -14,8 +14,8 @@
 ## 2. Voll-Release (nur bei neuen nativen Android-Plugins oder neuen Binär-Assets)
 - Wenn sich `android/`, native Plugins oder `assets/` ändern, einmalig eine neue Shorebird-Basis-APK bauen und über GitHub Releases verteilen:
   1. Version in `pubspec.yaml` erhöhen
-  2. `C:\Users\plast\.shorebird\bin\shorebird.bat release android --artifact apk --no-confirm`
-  3. `app-release.apk` als `joshbox.apk` + passendes `version.json` auf `plastikjava/joshbox` GitHub Releases hochladen (`gh release create ... --latest`).
+  2. `C:\Users\plast\.shorebird\bin\shorebird.bat release android --artifact apk --flutter-version=3.38.5 --no-confirm`
+  3. `app-release.apk` als `joshbox.apk` + passendes `version.json` auf `plastikjava/joshbox` GitHub Releases hochladen (`gh release create ... --latest`). *(Alternativ `tool/publish_release.ps1`, das ebenfalls Shorebird nutzt.)*
 - Vor jedem Release/Patch müssen `flutter analyze` und `flutter test` fehlerfrei durchlaufen.
 
 ## Sicherheit
