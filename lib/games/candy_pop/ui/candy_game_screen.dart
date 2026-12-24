@@ -333,35 +333,37 @@ class _CandyGameScreenState extends State<CandyGameScreen>
       }
     }
 
-    // Spawn particles on cleared cells
+    // Spawn juicy mix of star & droplet particles on cleared cells
     for (final p in step.clearedCells) {
       final col = gemColorFor(step.clearedColors[p] ?? GemColor.yellow, theme);
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 8; i++) {
         final angle = _rng.nextDouble() * 2 * pi;
-        final speed = 1.6 + _rng.nextDouble() * 3.4;
+        final speed = 1.6 + _rng.nextDouble() * 3.8;
         _particles.add(CandyParticle(
           x: p.c + 0.5,
           y: p.r + 0.5,
           vx: cos(angle) * speed,
-          vy: sin(angle) * speed - 1.5,
-          maxLife: 0.42 + _rng.nextDouble() * 0.25,
-          radius: 3.5 + _rng.nextDouble() * 3.5,
-          color: col,
+          vy: sin(angle) * speed - 1.6,
+          maxLife: 0.45 + _rng.nextDouble() * 0.28,
+          radius: 3.8 + _rng.nextDouble() * 3.8,
+          color: i.isEven ? col : Color.lerp(col, Colors.white, 0.45)!,
+          isStar: i % 3 == 0,
         ));
       }
     }
     for (final tp in step.collectedTreasures) {
-      for (var i = 0; i < 14; i++) {
+      for (var i = 0; i < 18; i++) {
         final angle = _rng.nextDouble() * 2 * pi;
-        final speed = 2.0 + _rng.nextDouble() * 4.0;
+        final speed = 2.0 + _rng.nextDouble() * 4.2;
         _particles.add(CandyParticle(
           x: tp.c + 0.5,
           y: tp.r + 0.5,
           vx: cos(angle) * speed,
-          vy: sin(angle) * speed - 2.0,
-          maxLife: 0.55,
-          radius: 4.5,
+          vy: sin(angle) * speed - 2.2,
+          maxLife: 0.62,
+          radius: 5.0,
           color: AppColors.neonGold,
+          isStar: true,
         ));
       }
     }
@@ -538,14 +540,10 @@ class _CandyGameScreenState extends State<CandyGameScreen>
           backgroundColor: theme.bg,
           body: Stack(
             children: [
-              // Background gradient
-              Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [theme.bg, Color.lerp(theme.bg, pal.border, 0.2)!],
-                  ),
+              // Animated themed backdrop
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: CandyBackdropPainter(theme, _time),
                 ),
               ),
               SafeArea(

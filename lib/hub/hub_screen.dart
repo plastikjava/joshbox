@@ -9,6 +9,8 @@ import '../core/widgets/avatar_widget.dart';
 import '../core/widgets/parental_gate_dialog.dart';
 import '../core/widgets/play_timer_overlay.dart';
 import '../core/widgets/update_dialog.dart';
+import '../games/candy_pop/models/candy_types.dart';
+import '../games/candy_pop/rendering/candy_painter.dart';
 import '../games/candy_pop/ui/candy_level_map.dart';
 import '../games/meowdoku/rendering/meowdoku_painter.dart';
 import '../games/meowdoku/ui/meowdoku_level_map.dart';
@@ -488,35 +490,47 @@ class _CandyPreviewPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final cx = size.width / 2;
     final cy = size.height / 2;
-    final colors = [
-      const Color(0xFFFF4D6D),
-      const Color(0xFFFFD147),
-      const Color(0xFF42F58D),
-      const Color(0xFF4ECBFF),
-    ];
-    final offsets = [
-      Offset(-size.width * 0.24, -size.height * 0.18),
-      Offset(size.width * 0.22, -size.height * 0.15),
-      Offset(-size.width * 0.18, size.height * 0.22),
-      Offset(size.width * 0.24, size.height * 0.2),
-    ];
-    for (var i = 0; i < 4; i++) {
-      final pos = Offset(cx, cy) + offsets[i];
-      canvas.drawCircle(
-        pos + const Offset(0, 4),
-        size.width * 0.17,
-        Paint()..color = Colors.black.withValues(alpha: 0.22),
-      );
-      canvas.drawCircle(pos, size.width * 0.17, Paint()..color = colors[i]);
-      canvas.drawCircle(
-        pos + Offset(-size.width * 0.05, -size.width * 0.05),
-        size.width * 0.06,
-        Paint()..color = Colors.white.withValues(alpha: 0.55),
-      );
-    }
-    // Center rainbow star badge
-    canvas.drawCircle(Offset(cx, cy), size.width * 0.14, Paint()..color = Colors.white);
-    canvas.drawCircle(Offset(cx, cy), size.width * 0.09, Paint()..color = AppColors.neonGold);
+    final r = size.width * 0.2;
+    drawGemShape(
+      canvas,
+      center: Offset(cx - r * 1.15, cy - r * 0.72),
+      radius: r,
+      gemColor: GemColor.red,
+      theme: CandyThemeId.sweets,
+    );
+    drawGemShape(
+      canvas,
+      center: Offset(cx + r * 1.15, cy - r * 0.72),
+      radius: r,
+      gemColor: GemColor.blue,
+      theme: CandyThemeId.sweets,
+      special: SpecialType.stripedH,
+    );
+    drawGemShape(
+      canvas,
+      center: Offset(cx - r * 1.15, cy + r * 0.85),
+      radius: r,
+      gemColor: GemColor.yellow,
+      theme: CandyThemeId.sweets,
+    );
+    drawGemShape(
+      canvas,
+      center: Offset(cx + r * 1.15, cy + r * 0.85),
+      radius: r,
+      gemColor: GemColor.purple,
+      theme: CandyThemeId.sweets,
+      special: SpecialType.bomb,
+      time: 0.4,
+    );
+    drawGemShape(
+      canvas,
+      center: Offset(cx, cy + r * 0.05),
+      radius: r * 0.92,
+      gemColor: GemColor.green,
+      theme: CandyThemeId.sweets,
+      special: SpecialType.rainbow,
+      time: 0.3,
+    );
   }
 
   @override
@@ -541,32 +555,79 @@ class _BreakerPreviewPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final brickColors = [
-      const Color(0xFFFF4D9E),
-      const Color(0xFFFFD147),
-      const Color(0xFF42F58D),
+      const Color(0xFFFF3D8B),
+      const Color(0xFFFFCF36),
+      const Color(0xFF33F084),
     ];
     final bw = size.width * 0.28;
-    final bh = size.height * 0.14;
+    final bh = size.height * 0.155;
     for (var row = 0; row < 2; row++) {
       for (var col = 0; col < 3; col++) {
-        final x = size.width * 0.06 + col * (bw + size.width * 0.03);
-        final y = size.height * 0.12 + row * (bh + size.height * 0.06);
-        final rect = RRect.fromRectAndRadius(Rect.fromLTWH(x, y, bw, bh), const Radius.circular(6));
-        canvas.drawRRect(rect, Paint()..color = brickColors[(row + col) % 3]);
+        final x = size.width * 0.055 + col * (bw + size.width * 0.028);
+        final y = size.height * 0.1 + row * (bh + size.height * 0.065);
+        final rect = Rect.fromLTWH(x, y, bw, bh);
+        final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(6));
+        final base = brickColors[(row + col) % 3];
+        canvas.drawRRect(rrect.shift(const Offset(0, 2.5)), Paint()..color = Colors.black.withValues(alpha: 0.3));
+        canvas.drawRRect(
+          rrect,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color.lerp(base, Colors.white, 0.38)!, base, Color.lerp(base, Colors.black, 0.32)!],
+            ).createShader(rect),
+        );
+        canvas.drawRRect(
+          rrect,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.65)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2,
+        );
       }
     }
-    // Trail & ball
-    final ballPos = Offset(size.width * 0.58, size.height * 0.58);
-    canvas.drawCircle(ballPos + const Offset(-16, 14), 5, Paint()..color = Colors.white.withValues(alpha: 0.3));
-    canvas.drawCircle(ballPos + const Offset(-8, 7), 7, Paint()..color = Colors.white.withValues(alpha: 0.55));
-    canvas.drawCircle(ballPos, 11, Paint()..color = Colors.white);
-    // Paddle
+    // Fiery comet trail & glossy ball
+    final ballPos = Offset(size.width * 0.6, size.height * 0.56);
+    for (var i = 4; i >= 1; i--) {
+      final t = 1 - i / 5;
+      canvas.drawCircle(
+        ballPos + Offset(-i * 6.5, i * 5.2),
+        10.5 * t,
+        Paint()..color = Color.lerp(const Color(0xFFFF6D00), const Color(0xFFFFF59D), t)!.withValues(alpha: 0.55 * t),
+      );
+    }
+    canvas.drawCircle(
+      ballPos,
+      11.5,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-0.3, -0.3),
+          colors: [Colors.white, Color(0xFFFFEB3B), Color(0xFFFF5722)],
+        ).createShader(Rect.fromCircle(center: ballPos, radius: 11.5)),
+    );
+    // Futuristic hover-craft paddle
+    final pRect = Rect.fromCenter(center: Offset(size.width * 0.5, size.height * 0.84), width: size.width * 0.62, height: 16);
+    final pRRect = RRect.fromRectAndRadius(pRect, const Radius.circular(8));
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(size.width * 0.5, size.height * 0.91), width: size.width * 0.45, height: 12),
+      Paint()..color = AppColors.neonCyan.withValues(alpha: 0.45),
+    );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(size.width * 0.5, size.height * 0.84), width: size.width * 0.54, height: 14),
-        const Radius.circular(7),
-      ),
-      Paint()..color = AppColors.neonCyan,
+      pRRect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.white, AppColors.neonCyan, Color(0xFF0A4E7A)],
+        ).createShader(pRect),
+    );
+    canvas.drawRRect(
+      pRRect,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
     );
   }
 
@@ -688,14 +749,30 @@ class _StarfieldPainter extends CustomPainter {
       ).createShader(Rect.fromCircle(center: Offset(size.width * 0.8, size.height * 0.72), radius: size.width * 0.38));
     canvas.drawRect(Offset.zero & size, blob2);
 
-    // Twinkling stars
+    // Twinkling stars + occasional shooting star
     final p = Paint();
     for (var i = 0; i < _stars.length; i++) {
       final st = _stars[i];
       final twinkle = 0.3 + 0.7 * (0.5 + 0.5 * sin(phase * 2 * pi * (1 + (i % 3)) + i));
-      p.color = Colors.white.withValues(alpha: twinkle * 0.85);
-      final r = (i % 5 == 0) ? 2.4 : 1.4;
+      p.color = Colors.white.withValues(alpha: twinkle * 0.88);
+      final r = (i % 5 == 0) ? 2.6 : 1.4;
       canvas.drawCircle(Offset(st.dx * size.width, st.dy * size.height), r, p);
+    }
+    final sT = (phase * 3.0) % 1.0;
+    if (sT < 0.22) {
+      final t = sT / 0.22;
+      final sx = size.width * (0.1 + t * 0.55);
+      final sy = size.height * (0.06 + t * 0.3);
+      canvas.drawLine(
+        Offset(sx - 68, sy - 38),
+        Offset(sx, sy),
+        Paint()
+          ..shader = LinearGradient(
+            colors: [Colors.white.withValues(alpha: 0.0), Colors.white.withValues(alpha: 0.75 * (1 - t))],
+          ).createShader(Rect.fromPoints(Offset(sx - 68, sy - 38), Offset(sx, sy)))
+          ..strokeWidth = 2.4
+          ..strokeCap = StrokeCap.round,
+      );
     }
   }
 

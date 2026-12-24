@@ -181,17 +181,14 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
         final conflicts = _engine.getConflicts();
         return Scaffold(
           backgroundColor: const Color(0xFF092324),
-          body: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF092324), Color(0xFF0D3A37), Color(0xFF14354F)],
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: MeowBackdropPainter(_time),
+                ),
               ),
-            ),
-            child: Stack(
-              children: [
-                SafeArea(
+              SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     child: Row(
@@ -447,7 +444,6 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                 if (widget.appState.timerExpired) PlayTimerOverlay(appState: widget.appState),
               ],
             ),
-          ),
         );
       },
     );
