@@ -1,0 +1,23 @@
+name: joshbox
+description: "Joshbox - Werbefreie Spiele-Sammlung fuer Tablet"
+publish_to: 'none'
+version: 1.2.0+3
+
+environment:
+  sdk: ^3.10.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.3.2
+  audioplayers: ^6.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/sounds/
