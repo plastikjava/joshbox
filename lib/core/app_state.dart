@@ -47,6 +47,11 @@ class AppState extends ChangeNotifier {
   final Set<String> _unlockedMeowSkins = {'calico'};
   bool _meowAutoX = true;
 
+  final Map<int, LevelProgress> _blockProgress = {};
+  int _blockClassicHighScore = 0;
+  BlockSkinId _selectedBlockSkin = BlockSkinId.neonCube;
+  final Set<String> _unlockedBlockSkins = {'neonCube'};
+
   // Unlock-all flag from Parent Zone
   bool _allLevelsUnlocked = false;
 
@@ -77,6 +82,10 @@ class AppState extends ChangeNotifier {
   Set<String> get unlockedMeowSkins => Set.unmodifiable(_unlockedMeowSkins);
   bool get meowAutoX => _meowAutoX;
 
+  BlockSkinId get selectedBlockSkin => _selectedBlockSkin;
+  Set<String> get unlockedBlockSkins => Set.unmodifiable(_unlockedBlockSkins);
+  int get blockClassicHighScore => _blockClassicHighScore;
+
   bool get soundEnabled => _soundEnabled;
   bool get hapticsEnabled => _hapticsEnabled;
   int get playTimerMinutes => _playTimerMinutes;
@@ -86,7 +95,8 @@ class AppState extends ChangeNotifier {
   int get totalCandyStars => _candyProgress.values.fold(0, (a, b) => a + b.stars);
   int get totalBreakerStars => _breakerProgress.values.fold(0, (a, b) => a + b.stars);
   int get totalMeowStars => _meowProgress.values.fold(0, (a, b) => a + b.stars);
-  int get totalEarnedStars => totalCandyStars + totalBreakerStars + totalMeowStars;
+  int get totalBlockStars => _blockProgress.values.fold(0, (a, b) => a + b.stars);
+  int get totalEarnedStars => totalCandyStars + totalBreakerStars + totalMeowStars + totalBlockStars;
   int get availableStars => (totalEarnedStars - _spentStars).clamp(0, 99999);
 
   int get candyHighestUnlocked {
@@ -116,6 +126,15 @@ class AppState extends ChangeNotifier {
     return (maxDone + 1).clamp(1, 30);
   }
 
+  int get blockHighestUnlocked {
+    if (_allLevelsUnlocked) return 25;
+    var maxDone = 0;
+    for (final e in _blockProgress.entries) {
+      if (e.value.stars > 0 && e.key > maxDone) maxDone = e.key;
+    }
+    return (maxDone + 1).clamp(1, 25);
+  }
+
   LevelProgress candyLevelProgress(int level) =>
       _candyProgress[level] ?? const LevelProgress();
 
@@ -124,6 +143,9 @@ class AppState extends ChangeNotifier {
 
   LevelProgress meowLevelProgress(int level) =>
       _meowProgress[level] ?? const LevelProgress();
+
+  LevelProgress blockLevelProgress(int level) =>
+      _blockProgress[level] ?? const LevelProgress();
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
@@ -177,6 +199,19 @@ class AppState extends ChangeNotifier {
             final lvl = int.tryParse(k);
             if (lvl != null && v is Map<String, dynamic>) {
               _meowProgress[lvl] = LevelProgress.fromJson(v);
+            }
+          });
+        }
+
+        _selectedBlockSkin = BlockSkinId.fromId(data['blockSkin'] as String? ?? 'neonCube');
+        _unlockedBlockSkins.addAll(((data['unlockedBlockSkins'] as List?) ?? const []).cast<String>());
+        _blockClassicHighScore = (data['blockClassicHigh'] as num?)?.toInt() ?? 0;
+        final blp = data['blockProgress'] as Map<String, dynamic>?;
+        if (blp != null) {
+          blp.forEach((k, v) {
+            final lvl = int.tryParse(k);
+            if (lvl != null && v is Map<String, dynamic>) {
+              _blockProgress[lvl] = LevelProgress.fromJson(v);
             }
           });
         }
@@ -278,6 +313,25 @@ class AppState extends ChangeNotifier {
     return gained;
   }
 
+  int recordBlockAdventureResult(int level, int stars, int score) {
+    final prev = _blockProgress[level] ?? const LevelProgress();
+    final gained = (stars - prev.stars).clamp(0, 3);
+    final newStars = stars > prev.stars ? stars : prev.stars;
+    final newScore = score > prev.highScore ? score : prev.highScore;
+    _blockProgress[level] = LevelProgress(stars: newStars, highScore: newScore);
+    _save();
+    notifyListeners();
+    return gained;
+  }
+
+  void recordBlockClassicScore(int score) {
+    if (score > _blockClassicHighScore) {
+      _blockClassicHighScore = score;
+      _save();
+      notifyListeners();
+    }
+  }
+
   bool buyOrSelectAvatar(AvatarId avatar) {
     if (_unlockedAvatars.contains(avatar.id)) {
       _selectedAvatar = avatar;
@@ -342,6 +396,22 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  bool buyOrSelectBlockSkin(BlockSkinId skin) {
+    if (_unlockedBlockSkins.contains(skin.id)) {
+      _selectedBlockSkin = skin;
+      _save();
+      notifyListeners();
+      return true;
+    }
+    if (availableStars < skin.cost) return false;
+    _spentStars += skin.cost;
+    _unlockedBlockSkins.add(skin.id);
+    _selectedBlockSkin = skin;
+    _save();
+    notifyListeners();
+    return true;
+  }
+
   void unlockAll() {
     _allLevelsUnlocked = true;
     for (final a in AvatarId.values) {
@@ -355,6 +425,9 @@ class AppState extends ChangeNotifier {
     }
     for (final m in MeowSkinId.values) {
       _unlockedMeowSkins.add(m.id);
+    }
+    for (final b in BlockSkinId.values) {
+      _unlockedBlockSkins.add(b.id);
     }
     _save();
     notifyListeners();
@@ -379,10 +452,16 @@ class AppState extends ChangeNotifier {
       ..clear()
       ..add('calico');
     _meowAutoX = true;
+    _selectedBlockSkin = BlockSkinId.neonCube;
+    _unlockedBlockSkins
+      ..clear()
+      ..add('neonCube');
     _candyProgress.clear();
     _candyEndlessHighScore = 0;
     _breakerProgress.clear();
     _meowProgress.clear();
+    _blockProgress.clear();
+    _blockClassicHighScore = 0;
     _allLevelsUnlocked = false;
     _sessionSeconds = 0;
     _timerExpired = false;
@@ -397,6 +476,8 @@ class AppState extends ChangeNotifier {
     _breakerProgress.forEach((k, v) => bp['$k'] = v.toJson());
     final mp = <String, dynamic>{};
     _meowProgress.forEach((k, v) => mp['$k'] = v.toJson());
+    final blp = <String, dynamic>{};
+    _blockProgress.forEach((k, v) => blp['$k'] = v.toJson());
 
     final data = {
       'spentStars': _spentStars,
@@ -411,6 +492,9 @@ class AppState extends ChangeNotifier {
       'meowSkin': _selectedMeowSkin.id,
       'unlockedMeowSkins': _unlockedMeowSkins.toList(),
       'meowAutoX': _meowAutoX,
+      'blockSkin': _selectedBlockSkin.id,
+      'unlockedBlockSkins': _unlockedBlockSkins.toList(),
+      'blockClassicHigh': _blockClassicHighScore,
       'allUnlocked': _allLevelsUnlocked,
       'sound': _soundEnabled,
       'haptics': _hapticsEnabled,
@@ -418,6 +502,7 @@ class AppState extends ChangeNotifier {
       'candyProgress': cp,
       'breakerProgress': bp,
       'meowProgress': mp,
+      'blockProgress': blp,
     };
     _prefs?.setString(_storageKey, jsonEncode(data));
   }

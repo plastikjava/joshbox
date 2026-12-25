@@ -9,6 +9,8 @@ import '../core/widgets/avatar_widget.dart';
 import '../core/widgets/parental_gate_dialog.dart';
 import '../core/widgets/play_timer_overlay.dart';
 import '../core/widgets/update_dialog.dart';
+import '../games/block_blast/rendering/block_blast_painter.dart';
+import '../games/block_blast/ui/block_blast_level_map.dart';
 import '../games/candy_pop/models/candy_types.dart';
 import '../games/candy_pop/rendering/candy_painter.dart';
 import '../games/candy_pop/ui/candy_level_map.dart';
@@ -79,6 +81,18 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
         starsEarned: (state) => state.totalMeowStars,
         maxStars: 90,
         progressBadge: (state) => 'Level ${state.meowHighestUnlocked}/30',
+      ),
+      GameModule(
+        id: 'block_blast',
+        title: 'Block Blast',
+        subtitle: 'Blöcke & Mega-Kombos',
+        gradientColors: const [Color(0xFFFF8C2B), Color(0xFFE53955)],
+        glowColor: const Color(0xFFFF8C2B),
+        previewBuilder: (size) => _BlockBlastPreview(size: size),
+        screenBuilder: (_, state, sound) => BlockBlastLevelMapScreen(appState: state, sound: sound),
+        starsEarned: (state) => state.totalBlockStars,
+        maxStars: 75,
+        progressBadge: (state) => 'Level ${state.blockHighestUnlocked}/25',
       ),
     ];
   }
@@ -385,45 +399,117 @@ class _GameCardState extends State<_GameCard> {
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth < 210;
+                    final pad = compact ? 12.0 : 18.0;
+                    final titleSize = compact ? 19.0 : 25.0;
+                    final subSize = compact ? 11.0 : 13.0;
+                    final badgeSize = compact ? 10.0 : 12.0;
+                    return Padding(
+                      padding: EdgeInsets.all(pad),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.25),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Text(
-                              m.progressBadge(widget.appState),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Container(
+                                  padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 10, vertical: compact ? 3 : 5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.25),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Text(
+                                    m.progressBadge(widget.appState),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: badgeSize,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Container(
+                                padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 8, vertical: compact ? 3 : 4),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.25),
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.star_rounded, color: AppColors.neonGold, size: compact ? 13 : 16),
+                                    const SizedBox(width: 2),
+                                    Text(
+                                      '$stars/${m.maxStars}',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: badgeSize,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          Expanded(
+                            child: Center(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: m.previewBuilder(compact ? 104 : 126),
                               ),
                             ),
                           ),
-                          const Spacer(),
+                          Text(
+                            m.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: titleSize,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.3,
+                              shadows: const [
+                                Shadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 3)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            m.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.92),
+                              fontSize: subSize,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          SizedBox(height: compact ? 7 : 10),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            width: double.infinity,
+                            padding: EdgeInsets.symmetric(vertical: compact ? 7 : 9),
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.25),
-                              borderRadius: BorderRadius.circular(18),
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
                             ),
                             child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                const Icon(Icons.star_rounded, color: AppColors.neonGold, size: 16),
+                                Icon(Icons.play_arrow_rounded, color: m.gradientColors.last, size: compact ? 20 : 24),
                                 const SizedBox(width: 3),
                                 Text(
-                                  '$stars/${m.maxStars}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
+                                  'SPIELEN',
+                                  style: TextStyle(
+                                    color: m.gradientColors.last,
+                                    fontSize: compact ? 13 : 16,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.9,
                                   ),
                                 ),
                               ],
@@ -431,66 +517,8 @@ class _GameCardState extends State<_GameCard> {
                           ),
                         ],
                       ),
-                      Expanded(
-                        child: Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: m.previewBuilder(126),
-                          ),
-                        ),
-                      ),
-                      Text(
-                        m.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 25,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.4,
-                          shadows: [
-                            Shadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 3)),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        m.subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.92),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 9),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.play_arrow_rounded, color: m.gradientColors.last, size: 24),
-                            const SizedBox(width: 4),
-                            Text(
-                              'SPIELEN',
-                              style: TextStyle(
-                                color: m.gradientColors.last,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.1,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ],
             ),
@@ -738,6 +766,58 @@ class _MeowPreviewPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3,
     );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _BlockBlastPreview extends StatelessWidget {
+  final double size;
+  const _BlockBlastPreview({required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size * 0.85,
+      child: CustomPaint(painter: _BlockBlastPreviewPainter()),
+    );
+  }
+}
+
+class _BlockBlastPreviewPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cell = min(size.width / 4.2, size.height / 3.4);
+    final left = (size.width - cell * 4) / 2;
+    final top = (size.height - cell * 3) / 2;
+    // Glowing golden cleared line hint across bottom row
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(left - 3, top + cell * 2 - 2, cell * 4 + 6, cell + 4),
+        const Radius.circular(8),
+      ),
+      Paint()..color = AppColors.neonGold.withValues(alpha: 0.35),
+    );
+    // 2x2 blue block
+    for (final (r, c) in [(0, 0), (0, 1), (1, 0), (1, 1)]) {
+      drawBlockCell(canvas, Rect.fromLTWH(left + c * cell, top + r * cell, cell, cell), 4, BlockSkinId.neonCube);
+    }
+    // L-shaped orange/gold block with a star gem
+    drawBlockCell(canvas, Rect.fromLTWH(left + 2.15 * cell, top + 0.05 * cell, cell, cell), 2, BlockSkinId.neonCube, hasGem: true);
+    drawBlockCell(canvas, Rect.fromLTWH(left + 2.15 * cell, top + 1.05 * cell, cell, cell), 1, BlockSkinId.neonCube);
+    drawBlockCell(canvas, Rect.fromLTWH(left + 3.15 * cell, top + 1.05 * cell, cell, cell), 1, BlockSkinId.neonCube);
+    // Bottom glowing completed row preview
+    for (var c = 0; c < 4; c++) {
+      drawBlockCell(
+        canvas,
+        Rect.fromLTWH(left + c * cell, top + cell * 2, cell, cell),
+        c == 2 ? 3 : 6,
+        BlockSkinId.neonCube,
+        willClearGlow: true,
+      );
+    }
   }
 
   @override

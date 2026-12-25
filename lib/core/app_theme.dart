@@ -99,3 +99,20 @@ enum MeowSkinId {
   static MeowSkinId fromId(String id) =>
       MeowSkinId.values.firstWhere((e) => e.id == id, orElse: () => MeowSkinId.calico);
 }
+
+enum BlockSkinId {
+  neonCube('neonCube', 'Neon-Würfel', 0, Color(0xFFFF8C2B), Color(0xFFFF4D9E)),
+  woodBlocks('woodBlocks', 'Holz-Klötze', 6, Color(0xFFD99A5B), Color(0xFF9C5E2B)),
+  crystal('crystal', 'Kristall', 10, Color(0xFF3CE8FF), Color(0xFFB36BFF)),
+  legoBricks('legoBricks', 'Bau-Steine', 14, Color(0xFFFF3B6B), Color(0xFFFFD147));
+
+  final String id;
+  final String label;
+  final int cost;
+  final Color primary;
+  final Color secondary;
+  const BlockSkinId(this.id, this.label, this.cost, this.primary, this.secondary);
+
+  static BlockSkinId fromId(String id) =>
+      BlockSkinId.values.firstWhere((e) => e.id == id, orElse: () => BlockSkinId.neonCube);
+}

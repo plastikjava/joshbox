@@ -3,6 +3,7 @@ import '../core/app_state.dart';
 import '../core/app_theme.dart';
 import '../core/sound_service.dart';
 import '../core/widgets/avatar_widget.dart';
+import '../games/block_blast/rendering/block_blast_painter.dart';
 import '../games/meowdoku/rendering/meowdoku_painter.dart';
 
 Future<void> showSkinShopDialog(
@@ -32,7 +33,7 @@ class _SkinShopContentState extends State<_SkinShopContent>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 4, vsync: this);
+    _tabs = TabController(length: 5, vsync: this);
   }
 
   @override
@@ -107,12 +108,13 @@ class _SkinShopContentState extends State<_SkinShopContent>
                     indicatorColor: AppColors.neonGold,
                     labelColor: AppColors.neonGold,
                     unselectedLabelColor: AppColors.textSecondary,
-                    labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                    labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
                     tabs: const [
                       Tab(text: 'Avatare'),
-                      Tab(text: 'Candy Pop'),
+                      Tab(text: 'Candy'),
                       Tab(text: 'Breaker'),
                       Tab(text: 'Katzen'),
+                      Tab(text: 'Blöcke'),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -272,6 +274,38 @@ class _SkinShopContentState extends State<_SkinShopContent>
                             );
                           }).toList(),
                         ),
+                        // Block Blast skins
+                        GridView.count(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 2.2,
+                          children: BlockSkinId.values.map((bs) {
+                            final unlocked = s.unlockedBlockSkins.contains(bs.id);
+                            final selected = s.selectedBlockSkin == bs;
+                            final canBuy = s.availableStars >= bs.cost;
+                            return _ShopCard(
+                              selected: selected,
+                              unlocked: unlocked,
+                              cost: bs.cost,
+                              canBuy: canBuy,
+                              accent: bs.primary,
+                              label: bs.label,
+                              preview: SizedBox(
+                                width: 58,
+                                height: 34,
+                                child: CustomPaint(painter: _BlockSkinPreviewPainter(bs)),
+                              ),
+                              onTap: () {
+                                if (s.buyOrSelectBlockSkin(bs)) {
+                                  unlocked ? widget.sound.playTap() : widget.sound.playPowerUp();
+                                } else {
+                                  widget.sound.playInvalid();
+                                }
+                              },
+                            );
+                          }).toList(),
+                        ),
                       ],
                     ),
                   ),
@@ -400,4 +434,19 @@ class _CatPreviewPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CatPreviewPainter oldDelegate) => oldDelegate.skin != skin;
+}
+
+class _BlockSkinPreviewPainter extends CustomPainter {
+  final BlockSkinId skin;
+  _BlockSkinPreviewPainter(this.skin);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.height * 0.92;
+    drawBlockCell(canvas, Rect.fromLTWH(0, 1, s, s), 1, skin);
+    drawBlockCell(canvas, Rect.fromLTWH(s + 2, 1, s, s), 4, skin);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BlockSkinPreviewPainter oldDelegate) => oldDelegate.skin != skin;
 }
