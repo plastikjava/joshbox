@@ -428,12 +428,26 @@ class _BlockBlastGameScreenState extends State<BlockBlastGameScreen>
                 SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    child: Row(
-                      children: [
-                        // LEFT PANEL: Mode, Score, Goal, Combo, Controls
-                        SizedBox(
-                          width: 178,
-                          child: Column(
+                    child: LayoutBuilder(
+                      builder: (context, layout) {
+                        final totalW = layout.maxWidth;
+                        final totalH = layout.maxHeight;
+                        const gap = 12.0;
+                        final leftW = (totalW * 0.19).clamp(178.0, 220.0);
+                        final desiredRightW = (totalW * 0.27).clamp(210.0, 320.0);
+                        final maxBoardW = max(200.0, totalW - leftW - desiredRightW - gap * 2);
+                        final boardSize = min(totalH, maxBoardW);
+                        final extraW = max(0.0, totalW - leftW - boardSize - gap * 2 - desiredRightW);
+                        final rightW = (desiredRightW + extraW * 0.72).clamp(210.0, 360.0);
+                        final boardCellSize = boardSize / BlockEngine.gridSize;
+                        _boardCellSize = boardCellSize;
+
+                        return Row(
+                          children: [
+                            // LEFT PANEL: Mode, Score, Goal, Combo, Controls
+                            SizedBox(
+                              width: leftW,
+                              child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               _BbCard(
@@ -592,88 +606,82 @@ class _BlockBlastGameScreenState extends State<BlockBlastGameScreen>
                             ],
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: gap),
                         // CENTER: 8x8 Board
                         Expanded(
                           child: Center(
-                            child: LayoutBuilder(
-                              builder: (context, constraints) {
-                                final boardSize = min(constraints.maxWidth, constraints.maxHeight);
-                                _boardCellSize = boardSize / BlockEngine.gridSize;
-                                return Transform.translate(
-                                  offset: Offset(shakeX, shakeY),
-                                  child: Stack(
-                                    alignment: Alignment.topCenter,
-                                    children: [
-                                      GestureDetector(
-                                        onTapUp: _bombArmed
-                                            ? (d) => _onBoardTapForBomb(d.localPosition, boardSize)
-                                            : null,
-                                        onPanDown: _bombArmed
-                                            ? (d) {
-                                                final cell = boardSize / BlockEngine.gridSize;
-                                                setState(() => _bombHover = (
-                                                      (d.localPosition.dy / cell).floor().clamp(0, 7),
-                                                      (d.localPosition.dx / cell).floor().clamp(0, 7),
-                                                    ));
-                                              }
-                                            : null,
-                                        child: SizedBox(
-                                          key: _boardKey,
-                                          width: boardSize,
-                                          height: boardSize,
-                                          child: CustomPaint(
-                                            painter: BlockBoardPainter(
-                                              engine: _engine,
-                                              skin: skin,
-                                              time: _time,
-                                              hoverPiece: activeDragPiece,
-                                              hoverR: _hoverR,
-                                              hoverC: _hoverC,
-                                              preview: _preview,
-                                              bombArmed: _bombArmed,
-                                              bombHover: _bombHover,
-                                              flashes: _flashes,
-                                              shockwaves: _shockwaves,
-                                              particles: _particles,
-                                              callouts: _callouts,
+                            child: Transform.translate(
+                              offset: Offset(shakeX, shakeY),
+                              child: Stack(
+                                alignment: Alignment.topCenter,
+                                children: [
+                                  GestureDetector(
+                                    onTapUp: _bombArmed
+                                        ? (d) => _onBoardTapForBomb(d.localPosition, boardSize)
+                                        : null,
+                                    onPanDown: _bombArmed
+                                        ? (d) {
+                                            final cell = boardSize / BlockEngine.gridSize;
+                                            setState(() => _bombHover = (
+                                                  (d.localPosition.dy / cell).floor().clamp(0, 7),
+                                                  (d.localPosition.dx / cell).floor().clamp(0, 7),
+                                                ));
+                                          }
+                                        : null,
+                                    child: SizedBox(
+                                      key: _boardKey,
+                                      width: boardSize,
+                                      height: boardSize,
+                                      child: CustomPaint(
+                                        painter: BlockBoardPainter(
+                                          engine: _engine,
+                                          skin: skin,
+                                          time: _time,
+                                          hoverPiece: activeDragPiece,
+                                          hoverR: _hoverR,
+                                          hoverC: _hoverC,
+                                          preview: _preview,
+                                          bombArmed: _bombArmed,
+                                          bombHover: _bombHover,
+                                          flashes: _flashes,
+                                          shockwaves: _shockwaves,
+                                          particles: _particles,
+                                          callouts: _callouts,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  if (_bombArmed)
+                                    Positioned(
+                                      top: 8,
+                                      child: IgnorePointer(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xEC0E132B),
+                                            borderRadius: BorderRadius.circular(18),
+                                            border: Border.all(color: const Color(0xFFFF9800), width: 2),
+                                          ),
+                                          child: const Text(
+                                            'Tippe aufs Brett für 3×3 Bombe!',
+                                            style: TextStyle(
+                                              color: AppColors.neonGold,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w900,
                                             ),
                                           ),
                                         ),
                                       ),
-                                      if (_bombArmed)
-                                        Positioned(
-                                          top: 8,
-                                          child: IgnorePointer(
-                                            child: Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                                              decoration: BoxDecoration(
-                                                color: const Color(0xEC0E132B),
-                                                borderRadius: BorderRadius.circular(18),
-                                                border: Border.all(color: const Color(0xFFFF9800), width: 2),
-                                              ),
-                                              child: const Text(
-                                                'Tippe aufs Brett für 3×3 Bombe!',
-                                                style: TextStyle(
-                                                  color: AppColors.neonGold,
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w900,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                );
-                              },
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: gap),
                         // RIGHT PANEL: 3-Piece Tray + Bomb & Reroll helpers
                         SizedBox(
-                          width: 196,
+                          width: rightW,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -682,6 +690,7 @@ class _BlockBlastGameScreenState extends State<BlockBlastGameScreen>
                                   border: Colors.white24,
                                   padding: const EdgeInsets.all(8),
                                   child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: List.generate(3, (i) {
                                       final piece = _engine.tray[i];
                                       final isDraggingThis = _draggingIndex == i;
@@ -707,12 +716,15 @@ class _BlockBlastGameScreenState extends State<BlockBlastGameScreen>
                                             child: (piece == null || isDraggingThis)
                                                 ? const SizedBox.expand()
                                                 : Padding(
-                                                    padding: const EdgeInsets.all(8),
-                                                    child: CustomPaint(
-                                                      painter: BlockPiecePreviewPainter(
-                                                        piece: piece,
-                                                        skin: skin,
-                                                        alpha: canFit ? 1.0 : 0.42,
+                                                    padding: const EdgeInsets.all(6),
+                                                    child: SizedBox.expand(
+                                                      child: CustomPaint(
+                                                        painter: BlockPiecePreviewPainter(
+                                                          piece: piece,
+                                                          skin: skin,
+                                                          maxCellSize: boardCellSize * 0.92,
+                                                          alpha: canFit ? 1.0 : 0.42,
+                                                        ),
                                                       ),
                                                     ),
                                                   ),
@@ -773,6 +785,8 @@ class _BlockBlastGameScreenState extends State<BlockBlastGameScreen>
                           ),
                         ),
                       ],
+                    );
+                      },
                     ),
                   ),
                 ),
@@ -1015,13 +1029,17 @@ class _BbBtn extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: color.withValues(alpha: 0.6), width: 1.5),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: color, size: 17),
-              const SizedBox(width: 4),
-              Text(label, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w800)),
-            ],
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: color, size: 17),
+                const SizedBox(width: 4),
+                Text(label, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w800)),
+              ],
+            ),
           ),
         ),
       ),

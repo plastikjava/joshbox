@@ -632,19 +632,22 @@ class BlockPiecePreviewPainter extends CustomPainter {
   final BlockPiece piece;
   final BlockSkinId skin;
   final double? fixedCellSize;
+  final double maxCellSize;
   final double alpha;
 
   BlockPiecePreviewPainter({
     required this.piece,
     required this.skin,
     this.fixedCellSize,
+    this.maxCellSize = 72.0,
     this.alpha = 1.0,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final cell = fixedCellSize ??
-        min(size.width / max(piece.cols, 1), size.height / max(piece.rows, 1)).clamp(8.0, 42.0);
+        min(size.width / max(piece.cols, 1), size.height / max(piece.rows, 1))
+            .clamp(12.0, maxCellSize);
     final totalW = piece.cols * cell;
     final totalH = piece.rows * cell;
     final left = (size.width - totalW) / 2;
@@ -666,5 +669,6 @@ class BlockPiecePreviewPainter extends CustomPainter {
       oldDelegate.piece.id != piece.id ||
       oldDelegate.skin != skin ||
       oldDelegate.fixedCellSize != fixedCellSize ||
+      oldDelegate.maxCellSize != maxCellSize ||
       oldDelegate.alpha != alpha;
 }

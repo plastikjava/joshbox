@@ -1,8 +1,13 @@
 import 'dart:math';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:joshbox/core/app_state.dart';
+import 'package:joshbox/core/sound_service.dart';
 import 'package:joshbox/games/block_blast/logic/block_engine.dart';
 import 'package:joshbox/games/block_blast/models/block_levels.dart';
 import 'package:joshbox/games/block_blast/models/block_types.dart';
+import 'package:joshbox/games/block_blast/rendering/block_blast_painter.dart';
+import 'package:joshbox/games/block_blast/ui/block_blast_game_screen.dart';
 
 void main() {
   group('BlockLevels', () {
@@ -135,6 +140,65 @@ void main() {
       expect(res.valid, isTrue);
       expect(res.gameOver, isTrue);
       expect(eng.gameOver, isTrue);
+    });
+  });
+
+  group('BlockBlastGameScreen layout', () {
+    testWidgets('tray preview pieces expand to full size on tablet landscape (1200x720)',
+        (tester) async {
+      tester.view.physicalSize = const Size(1200, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final appState = AppState();
+      final sound = SoundService(appState);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlockBlastGameScreen(
+            appState: appState,
+            sound: sound,
+            level: BlockLevels.classic(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+
+      final previewFinder = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is BlockPiecePreviewPainter,
+      );
+      expect(previewFinder, findsNWidgets(3));
+      for (final element in previewFinder.evaluate()) {
+        final box = element.renderObject as RenderBox;
+        expect(box.size.width, greaterThanOrEqualTo(180));
+        expect(box.size.height, greaterThanOrEqualTo(120));
+      }
+    });
+
+    testWidgets('renders without overflow on phone landscape (900x412)', (tester) async {
+      tester.view.physicalSize = const Size(900, 412);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final appState = AppState();
+      final sound = SoundService(appState);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlockBlastGameScreen(
+            appState: appState,
+            sound: sound,
+            level: BlockLevels.classic(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
     });
   });
 }
