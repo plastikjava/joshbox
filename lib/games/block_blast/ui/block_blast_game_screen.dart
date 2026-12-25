@@ -474,7 +474,7 @@ class _BlockBlastGameScreenState extends State<BlockBlastGameScreen>
                                           Icon(
                                             widget.level.goalType == BlockGoalType.collectGems
                                                 ? Icons.star_rounded
-                                                : Icons.emoji_events_rounded,
+                                                : Icons.workspace_premium_rounded,
                                             color: AppColors.neonGold,
                                             size: 20,
                                           ),

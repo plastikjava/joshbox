@@ -44,8 +44,8 @@ if ($Pubspec -notmatch "version:\s*(\d+\.\d+\.\d+\+\d+)") {
 }
 $ReleaseVersion = $matches[1]
 
-Write-Host "==> shorebird patch android --release-version=$ReleaseVersion" -ForegroundColor Cyan
-& $Shorebird patch android --release-version=$ReleaseVersion --no-confirm
+Write-Host "==> shorebird patch android --release-version=$ReleaseVersion --track=stable" -ForegroundColor Cyan
+& $Shorebird patch android --release-version=$ReleaseVersion --track=stable --no-confirm
 if ($LASTEXITCODE -ne 0) { throw "shorebird patch android fehlgeschlagen!" }
 
 Write-Host "FERTIG! Stiller OTA-Patch ist live." -ForegroundColor Green

@@ -162,7 +162,7 @@ class BlockBlastLevelMapScreen extends StatelessWidget {
                                           ),
                                           const SizedBox(width: 4),
                                           Icon(
-                                            isGem ? Icons.star_rounded : Icons.emoji_events_rounded,
+                                            isGem ? Icons.star_rounded : Icons.workspace_premium_rounded,
                                             size: 16,
                                             color: accent,
                                           ),
