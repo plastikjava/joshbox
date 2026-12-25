@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'core/app_state.dart';
 import 'core/app_theme.dart';
+import 'core/orientation_controller.dart';
 import 'core/sound_service.dart';
 import 'core/update_service.dart';
 import 'hub/hub_screen.dart';
@@ -10,10 +11,7 @@ import 'hub/hub_screen.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.landscapeLeft,
-    DeviceOrientation.landscapeRight,
-  ]);
+  await OrientationController.instance.applyOsOrientation();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
   final appState = AppState();
@@ -64,8 +62,14 @@ class _JoshboxAppState extends State<JoshboxApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      unawaited(OrientationController.instance.applyOsOrientation());
       unawaited(widget.updater.checkAndApplyAllUpdates(silent: true));
     }
+  }
+
+  @override
+  void didChangeMetrics() {
+    unawaited(OrientationController.instance.applyOsOrientation());
   }
 
   @override
@@ -80,6 +84,9 @@ class _JoshboxAppState extends State<JoshboxApp> with WidgetsBindingObserver {
           secondary: AppColors.neonPink,
           surface: AppColors.cardDark,
         ),
+      ),
+      builder: (context, child) => OrientationEnforcer(
+        child: child ?? const SizedBox.shrink(),
       ),
       home: HubScreen(
         appState: widget.appState,

@@ -121,10 +121,8 @@ class _BlockBlastGameScreenState extends State<BlockBlastGameScreen>
     return ro is RenderBox ? ro : null;
   }
 
-  /// Offset the lifted piece slightly left & up from the finger so Josh's hand never hides it.
-  Offset _liftedPieceCenter(Offset globalPointer) {
-    return globalPointer + Offset(-_boardCellSize * 0.95, -_boardCellSize * 1.15);
-  }
+  /// Offset the lifted piece slightly left & up in local (landscape) UI coordinates so Josh's hand never hides it.
+  Offset get _liftOffset => Offset(-_boardCellSize * 0.95, -_boardCellSize * 1.15);
 
   void _updateDrag(Offset globalPos) {
     _dragGlobalPos = globalPos;
@@ -135,7 +133,7 @@ class _BlockBlastGameScreenState extends State<BlockBlastGameScreen>
     if (piece == null) return;
 
     _boardCellSize = box.size.width / BlockEngine.gridSize;
-    final localCenter = box.globalToLocal(_liftedPieceCenter(globalPos));
+    final localCenter = box.globalToLocal(globalPos) + _liftOffset;
     final rawLeftC = (localCenter.dx / _boardCellSize) - piece.cols / 2;
     final rawTopR = (localCenter.dy / _boardCellSize) - piece.rows / 2;
 
@@ -392,7 +390,7 @@ class _BlockBlastGameScreenState extends State<BlockBlastGameScreen>
         final shakeY = _shakeMag > 0 ? (_rng.nextDouble() * 2 - 1) * _shakeMag : 0.0;
         final stackBox = _stackKey.currentContext?.findRenderObject() as RenderBox?;
         final dragLocalInStack = (_dragGlobalPos != null && stackBox != null)
-            ? stackBox.globalToLocal(_liftedPieceCenter(_dragGlobalPos!))
+            ? stackBox.globalToLocal(_dragGlobalPos!) + _liftOffset
             : null;
         final activeDragPiece = _draggingIndex != null ? _engine.tray[_draggingIndex!] : null;
         final stuckHint = !_engine.hasAnyTrayMove && !_showWin && !_showGameOver && !_bombArmed;
