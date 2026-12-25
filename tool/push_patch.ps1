@@ -38,8 +38,14 @@ if ($Status) {
     if ($LASTEXITCODE -ne 0) { throw "git push fehlgeschlagen!" }
 }
 
-Write-Host "==> shorebird patch android" -ForegroundColor Cyan
-& $Shorebird patch android --no-confirm
+$Pubspec = Get-Content (Join-Path $RepoRoot "pubspec.yaml") -Raw
+if ($Pubspec -notmatch "version:\s*(\d+\.\d+\.\d+\+\d+)") {
+    throw "Konnte version in pubspec.yaml nicht lesen."
+}
+$ReleaseVersion = $matches[1]
+
+Write-Host "==> shorebird patch android --release-version=$ReleaseVersion" -ForegroundColor Cyan
+& $Shorebird patch android --release-version=$ReleaseVersion --no-confirm
 if ($LASTEXITCODE -ne 0) { throw "shorebird patch android fehlgeschlagen!" }
 
 Write-Host "FERTIG! Stiller OTA-Patch ist live." -ForegroundColor Green
