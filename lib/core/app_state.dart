@@ -85,6 +85,10 @@ class AppState extends ChangeNotifier {
   DashSkinId _selectedDashSkin = DashSkinId.rexi;
   final Set<String> _unlockedDashSkins = {'rexi'};
 
+  final Map<int, LevelProgress> _monsterProgress = {};
+  MonsterSkinId _selectedMonsterSkin = MonsterSkinId.fluffy;
+  final Set<String> _unlockedMonsterSkins = {'fluffy'};
+
   // Unlock-all flag from Parent Zone
   bool _allLevelsUnlocked = false;
 
@@ -123,6 +127,9 @@ class AppState extends ChangeNotifier {
   Set<String> get unlockedDashSkins => Set.unmodifiable(_unlockedDashSkins);
   int get dashEndlessHighScore => _dashEndlessHighScore;
 
+  MonsterSkinId get selectedMonsterSkin => _selectedMonsterSkin;
+  Set<String> get unlockedMonsterSkins => Set.unmodifiable(_unlockedMonsterSkins);
+
   bool get soundEnabled => _soundEnabled;
   bool get hapticsEnabled => _hapticsEnabled;
   int get playTimerMinutes => _playTimerMinutes;
@@ -134,8 +141,14 @@ class AppState extends ChangeNotifier {
   int get totalMeowStars => _meowProgress.values.fold(0, (a, b) => a + b.stars);
   int get totalBlockStars => _blockProgress.values.fold(0, (a, b) => a + b.stars);
   int get totalDashStars => _dashProgress.values.fold(0, (a, b) => a + b.stars);
+  int get totalMonsterStars => _monsterProgress.values.fold(0, (a, b) => a + b.stars);
   int get totalEarnedStars =>
-      totalCandyStars + totalBreakerStars + totalMeowStars + totalBlockStars + totalDashStars;
+      totalCandyStars +
+      totalBreakerStars +
+      totalMeowStars +
+      totalBlockStars +
+      totalDashStars +
+      totalMonsterStars;
   int get availableStars => (totalEarnedStars - _spentStars).clamp(0, 99999);
 
   int get candyHighestUnlocked {
@@ -182,6 +195,18 @@ class AppState extends ChangeNotifier {
     }
     return (maxDone + 1).clamp(1, 20);
   }
+
+  int get monsterHighestUnlocked {
+    if (_allLevelsUnlocked) return 30;
+    var maxDone = 0;
+    for (final e in _monsterProgress.entries) {
+      if (e.value.stars > 0 && e.key > maxDone) maxDone = e.key;
+    }
+    return (maxDone + 1).clamp(1, 30);
+  }
+
+  LevelProgress monsterLevelProgress(int level) =>
+      _monsterProgress[level] ?? const LevelProgress();
 
   LevelProgress candyLevelProgress(int level) =>
       _candyProgress[level] ?? const LevelProgress();
@@ -240,6 +265,10 @@ class AppState extends ChangeNotifier {
     _unlockedDashSkins.addAll(_readStrings(data, 'unlockedDashSkins'));
     _dashEndlessHighScore = _readInt(data, 'dashEndlessHigh');
     _loadProgress(data, 'dashProgress', _dashProgress);
+
+    _selectedMonsterSkin = MonsterSkinId.fromId(_read(data, 'monsterSkin', 'fluffy'));
+    _unlockedMonsterSkins.addAll(_readStrings(data, 'unlockedMonsterSkins'));
+    _loadProgress(data, 'monsterProgress', _monsterProgress);
 
     _allLevelsUnlocked = _read(data, 'allUnlocked', false);
     _soundEnabled = _read(data, 'sound', true);
@@ -385,6 +414,17 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  int recordMonsterResult(int level, int stars, int score) {
+    final prev = _monsterProgress[level] ?? const LevelProgress();
+    final gained = (stars - prev.stars).clamp(0, 3);
+    final newStars = stars > prev.stars ? stars : prev.stars;
+    final newScore = score > prev.highScore ? score : prev.highScore;
+    _monsterProgress[level] = LevelProgress(stars: newStars, highScore: newScore);
+    _save();
+    notifyListeners();
+    return gained;
+  }
+
   bool buyOrSelectAvatar(AvatarId avatar) {
     if (_unlockedAvatars.contains(avatar.id)) {
       _selectedAvatar = avatar;
@@ -481,6 +521,18 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  bool buyOrSelectMonsterSkin(MonsterSkinId skin) {
+    if (!_unlockedMonsterSkins.contains(skin.id)) {
+      if (availableStars < skin.cost) return false;
+      _spentStars += skin.cost;
+      _unlockedMonsterSkins.add(skin.id);
+    }
+    _selectedMonsterSkin = skin;
+    _save();
+    notifyListeners();
+    return true;
+  }
+
   void unlockAll() {
     _allLevelsUnlocked = true;
     for (final a in AvatarId.values) {
@@ -500,6 +552,9 @@ class AppState extends ChangeNotifier {
     }
     for (final d in DashSkinId.values) {
       _unlockedDashSkins.add(d.id);
+    }
+    for (final m in MonsterSkinId.values) {
+      _unlockedMonsterSkins.add(m.id);
     }
     _save();
     notifyListeners();
@@ -532,6 +587,11 @@ class AppState extends ChangeNotifier {
     _unlockedDashSkins
       ..clear()
       ..add('rexi');
+    _selectedMonsterSkin = MonsterSkinId.fluffy;
+    _unlockedMonsterSkins
+      ..clear()
+      ..add('fluffy');
+    _monsterProgress.clear();
     _dashProgress.clear();
     _dashEndlessHighScore = 0;
     _candyProgress.clear();
@@ -560,6 +620,9 @@ class AppState extends ChangeNotifier {
     final dp = <String, dynamic>{};
     _dashProgress.forEach((k, v) => dp['$k'] = v.toJson());
 
+    final mbp = <String, dynamic>{};
+    _monsterProgress.forEach((k, v) => mbp['$k'] = v.toJson());
+
     final data = {
       'spentStars': _spentStars,
       'avatar': _selectedAvatar.id,
@@ -579,6 +642,8 @@ class AppState extends ChangeNotifier {
       'dashSkin': _selectedDashSkin.id,
       'unlockedDashSkins': _unlockedDashSkins.toList(),
       'dashEndlessHigh': _dashEndlessHighScore,
+      'monsterSkin': _selectedMonsterSkin.id,
+      'unlockedMonsterSkins': _unlockedMonsterSkins.toList(),
       'allUnlocked': _allLevelsUnlocked,
       'sound': _soundEnabled,
       'haptics': _hapticsEnabled,
@@ -588,6 +653,7 @@ class AppState extends ChangeNotifier {
       'meowProgress': mp,
       'blockProgress': blp,
       'dashProgress': dp,
+      'monsterProgress': mbp,
     };
     _prefs?.setString(_storageKey, jsonEncode(data));
   }

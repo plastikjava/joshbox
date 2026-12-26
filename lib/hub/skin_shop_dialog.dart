@@ -6,6 +6,8 @@ import '../core/widgets/avatar_widget.dart';
 import '../games/block_blast/rendering/block_blast_painter.dart';
 import '../games/dino_dash/rendering/dash_hero.dart';
 import '../games/meowdoku/rendering/meowdoku_painter.dart';
+import '../games/monster_blast/models/monster_types.dart';
+import '../games/monster_blast/rendering/monster_art.dart';
 
 Future<void> showSkinShopDialog(
   BuildContext context,
@@ -34,7 +36,7 @@ class _SkinShopContentState extends State<_SkinShopContent>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 6, vsync: this);
+    _tabs = TabController(length: 7, vsync: this);
   }
 
   @override
@@ -109,6 +111,7 @@ class _SkinShopContentState extends State<_SkinShopContent>
                     indicatorColor: AppColors.neonGold,
                     labelColor: AppColors.neonGold,
                     unselectedLabelColor: AppColors.textSecondary,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
                     labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
                     tabs: const [
                       Tab(text: 'Avatare'),
@@ -117,6 +120,7 @@ class _SkinShopContentState extends State<_SkinShopContent>
                       Tab(text: 'Katzen'),
                       Tab(text: 'Blöcke'),
                       Tab(text: 'Dinos'),
+                      Tab(text: 'Monster'),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -332,6 +336,41 @@ class _SkinShopContentState extends State<_SkinShopContent>
                               ),
                               onTap: () {
                                 if (s.buyOrSelectDashSkin(ds)) {
+                                  unlocked ? widget.sound.playTap() : widget.sound.playPowerUp();
+                                } else {
+                                  widget.sound.playInvalid();
+                                }
+                              },
+                            );
+                          }).toList(),
+                        ),
+                        // Monster Blast looks
+                        GridView.count(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 2.2,
+                          children: MonsterSkinId.values.map((ms) {
+                            final unlocked = s.unlockedMonsterSkins.contains(ms.id);
+                            return _ShopCard(
+                              selected: s.selectedMonsterSkin == ms,
+                              unlocked: unlocked,
+                              cost: ms.cost,
+                              canBuy: s.availableStars >= ms.cost,
+                              accent: ms.primary,
+                              label: ms.label,
+                              preview: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (final color in const [0, 2])
+                                    SizedBox.square(
+                                      dimension: 46,
+                                      child: CustomPaint(painter: MonsterPiecePainter(PieceKind.cube, color: color, skin: ms)),
+                                    ),
+                                ],
+                              ),
+                              onTap: () {
+                                if (s.buyOrSelectMonsterSkin(ms)) {
                                   unlocked ? widget.sound.playTap() : widget.sound.playPowerUp();
                                 } else {
                                   widget.sound.playInvalid();

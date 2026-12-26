@@ -22,6 +22,10 @@ import '../games/dino_dash/ui/dash_level_map.dart';
 import '../games/meowdoku/models/meowdoku_types.dart';
 import '../games/meowdoku/rendering/meowdoku_painter.dart';
 import '../games/meowdoku/ui/meowdoku_level_map.dart';
+import '../games/monster_blast/models/monster_levels.dart';
+import '../games/monster_blast/models/monster_types.dart';
+import '../games/monster_blast/rendering/monster_art.dart';
+import '../games/monster_blast/ui/monster_level_map.dart';
 import '../games/neon_breaker/ui/breaker_level_map.dart';
 import 'skin_shop_dialog.dart';
 
@@ -111,6 +115,18 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
         starsEarned: (state) => state.totalDashStars,
         maxStars: DashLevels.count * 3,
         progressBadge: (state) => 'Level ${state.dashHighestUnlocked}/${DashLevels.count}',
+      ),
+      GameModule(
+        id: 'monster_blast',
+        title: 'Monster Blast',
+        subtitle: 'Antippen & Wegsprengen',
+        gradientColors: const [Color(0xFF9B6BFF), Color(0xFF5B34C9)],
+        glowColor: const Color(0xFF9B6BFF),
+        previewBuilder: (size) => _MonsterPreview(size: size),
+        screenBuilder: (_, state, sound) => MonsterLevelMapScreen(appState: state, sound: sound),
+        starsEarned: (state) => state.totalMonsterStars,
+        maxStars: MonsterLevels.all.length * 3,
+        progressBadge: (state) => 'Level ${state.monsterHighestUnlocked}/${MonsterLevels.all.length}',
       ),
     ];
   }
@@ -306,34 +322,64 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
                         ],
                       ),
                       const SizedBox(height: 24),
-                      // Game cards, all in one row
+                      // Game cards
                       Expanded(
-                        child: Row(
-                          children: [
-                            for (var i = 0; i < _games.length; i++)
-                              Expanded(
-                                child: Padding(
-                                  padding: EdgeInsets.only(right: i < _games.length - 1 ? 14 : 0),
-                                  child: _GameCard(
-                                    module: _games[i],
-                                    appState: s,
-                                    onTap: () {
-                                      widget.sound.playTap();
-                                      widget.sound.hapticMedium();
-                                      Navigator.of(context).push(
-                                        PageRouteBuilder(
-                                          pageBuilder: (_, _, _) =>
-                                              _games[i].screenBuilder(context, s, widget.sound),
-                                          transitionsBuilder: (_, anim, _, child) =>
-                                              FadeTransition(opacity: anim, child: child),
-                                          transitionDuration: const Duration(milliseconds: 220),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ),
-                          ],
+                        child: LayoutBuilder(
+                          builder: (context, box) {
+                            const gap = 14.0;
+                            Widget card(GameModule game) => _GameCard(
+                                  module: game,
+                                  appState: s,
+                                  onTap: () {
+                                    widget.sound.playTap();
+                                    widget.sound.hapticMedium();
+                                    Navigator.of(context).push(
+                                      PageRouteBuilder(
+                                        pageBuilder: (_, _, _) => game.screenBuilder(context, s, widget.sound),
+                                        transitionsBuilder: (_, anim, _, child) =>
+                                            FadeTransition(opacity: anim, child: child),
+                                        transitionDuration: const Duration(milliseconds: 220),
+                                      ),
+                                    );
+                                  },
+                                );
+
+                            // Tablets: two rows of three
+                            if (box.maxHeight >= 480) {
+                              final perRow = (_games.length / 2).ceil();
+                              return Column(
+                                children: [
+                                  for (var row = 0; row < 2; row++) ...[
+                                    if (row > 0) const SizedBox(height: 18),
+                                    Expanded(
+                                      child: Row(
+                                        children: [
+                                          for (var i = 0; i < perRow; i++) ...[
+                                            if (i > 0) const SizedBox(width: 18),
+                                            Expanded(
+                                              child: row * perRow + i < _games.length
+                                                  ? card(_games[row * perRow + i])
+                                                  : const SizedBox(),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              );
+                            }
+                            var width = (box.maxWidth - gap * (_games.length - 1)) / _games.length;
+                            // Small screens scroll; half a card peeks out to show that there is more.
+                            if (width < 135) width = (box.maxWidth - gap * 4) / 4.5;
+                            return ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              clipBehavior: Clip.none,
+                              itemCount: _games.length,
+                              separatorBuilder: (_, _) => const SizedBox(width: gap),
+                              itemBuilder: (_, i) => SizedBox(width: width, child: card(_games[i])),
+                            );
+                          },
                         ),
                       ),
                     ],
@@ -549,6 +595,43 @@ class _GameCardState extends State<_GameCard> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Four monsters around a bomb and a rocket.
+class _MonsterPreview extends StatelessWidget {
+  final double size;
+  const _MonsterPreview({required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    const pieces = [
+      (PieceKind.cube, 0),
+      (PieceKind.cube, 1),
+      (PieceKind.rocketV, 0),
+      (PieceKind.cube, 2),
+      (PieceKind.bomb, 0),
+      (PieceKind.cube, 3),
+      (PieceKind.rainbow, 1),
+      (PieceKind.cube, 4),
+      (PieceKind.cube, 0),
+    ];
+    return SizedBox.square(
+      dimension: size,
+      child: Column(
+        children: [
+          for (var r = 0; r < 3; r++)
+            Expanded(
+              child: Row(
+                children: [
+                  for (final (kind, color) in pieces.skip(r * 3).take(3))
+                    Expanded(child: SizedBox.expand(child: CustomPaint(painter: MonsterPiecePainter(kind, color: color)))),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

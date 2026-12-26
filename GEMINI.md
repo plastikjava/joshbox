@@ -2,7 +2,7 @@
 
 ## Projektziel
 - **Joshbox** ist eine werbefreie Offline-Spiele-Sammlung für Android-Tablets & Smartphones (Flutter, Querformat).
-- Enthaltene Spiele: **Candy Pop**, **Neon Breaker**, **Meowdoku**, **Block Blast**, **Dino Dash**.
+- Enthaltene Spiele: **Candy Pop**, **Neon Breaker**, **Meowdoku**, **Block Blast**, **Dino Dash**, **Monster Blast**.
 
 ## 1. Stille Hintergrund-Updates (Standard — Shorebird Code Push)
 - Für alle Änderungen an **Dart-Code, Grafik, Leveln, Logik oder neuen Dart-Spielen**:

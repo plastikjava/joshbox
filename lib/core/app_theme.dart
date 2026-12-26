@@ -117,6 +117,23 @@ enum DashSkinId {
       DashSkinId.values.firstWhere((e) => e.id == id, orElse: () => DashSkinId.rexi);
 }
 
+enum MonsterSkinId {
+  fluffy('fluffy', 'Zottel-Monster', 0, Color(0xFFFF7A59), Color(0xFFFFC93C)),
+  jelly('jelly', 'Wackelpudding', 6, Color(0xFF4CCB5F), Color(0xFF9BF0A8)),
+  ghost('ghost', 'Geister', 10, Color(0xFFB08CFF), Color(0xFFE6DBFF)),
+  robo('robo', 'Roboter', 14, Color(0xFF3D9BFF), Color(0xFF3CF0FF));
+
+  final String id;
+  final String label;
+  final int cost;
+  final Color primary;
+  final Color secondary;
+  const MonsterSkinId(this.id, this.label, this.cost, this.primary, this.secondary);
+
+  static MonsterSkinId fromId(String id) =>
+      MonsterSkinId.values.firstWhere((e) => e.id == id, orElse: () => MonsterSkinId.fluffy);
+}
+
 enum BlockSkinId {
   neonCube('neonCube', 'Neon-Würfel', 0, Color(0xFFFF8C2B), Color(0xFFFF4D9E)),
   woodBlocks('woodBlocks', 'Holz-Klötze', 6, Color(0xFFD99A5B), Color(0xFF9C5E2B)),
