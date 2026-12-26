@@ -182,11 +182,10 @@ class _DashGameScreenState extends State<DashGameScreen> with SingleTickerProvid
   }
 
   void _onMove(PointerMoveEvent e) {
-    if (e.pointer != _pointer) return;
+    // One swipe is one move, no matter how long it gets.
+    if (e.pointer != _pointer || _swiped) return;
     final d = e.localPosition - _swipeStart;
-    // A second move without lifting the finger needs a longer swipe.
-    if (d.distance < (_swiped ? 70 : 26)) return;
-    _swipeStart = e.localPosition;
+    if (d.distance < 26) return;
     _swiped = true;
     if (d.dx.abs() > d.dy.abs()) {
       _act(() => _engine.move(d.dx > 0 ? 1 : -1));

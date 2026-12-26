@@ -52,6 +52,17 @@ void main() {
     expect(engine.lane, 1);
     await tester.tapAt(const Offset(1200, 500));
     expect(engine.lane, 2);
+
+    // A long swipe still changes only one lane; the next swipe works again
+    final finger = await tester.startGesture(const Offset(1000, 500));
+    for (var i = 0; i < 20; i++) {
+      await finger.moveBy(const Offset(-40, 3));
+    }
+    await finger.up();
+    expect(engine.lane, 1);
+    expect(engine.airborne, isFalse);
+    await tester.dragFrom(center, const Offset(300, 0));
+    expect(engine.lane, 2);
     await tester.tapAt(const Offset(80, 500));
     expect(engine.lane, 1);
     await tester.dragFrom(center, const Offset(0, -60));
