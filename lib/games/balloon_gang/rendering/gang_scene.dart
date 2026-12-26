@@ -4,7 +4,7 @@ import '../logic/gang_engine.dart';
 import '../models/gang_types.dart';
 import 'gang_art.dart';
 
-enum FxKind { bit, ring, frost, splat, text, bang }
+enum FxKind { bit, shred, star, ring, frost, splat, text, bang, egg, beam }
 
 class GangFx {
   final FxKind kind;
@@ -14,21 +14,26 @@ class GangFx {
   final double life;
   final Color color;
   final TextPainter? text;
+  final int tier;
+  final double turn;
   double age = 0;
-  GangFx(this.kind, this.pos, {this.velocity = Offset.zero, this.size = 0.1, this.life = 0.5, this.color = Colors.white, this.text});
+  GangFx(this.kind, this.pos, {this.velocity = Offset.zero, this.size = 0.1, this.life = 0.5, this.color = Colors.white, this.text, this.tier = 0, this.turn = 0});
 
   double get t => (age / life).clamp(0.0, 1.0);
 }
 
 /// Short-lived effects around the engine; all positions in field units.
 class GangScene {
-  static const int _maxFx = 260;
+  static const int _maxFx = 220;
 
   final GangEngine engine;
   final List<GangFx> fx = [];
   final Random _rng = Random();
   double time = 0;
   double shake = 0;
+
+  /// When a hero was placed or upgraded, for its happy jump.
+  final Map<Guard, double> changed = {};
 
   // Placing a hero
   GuardKind? ghost;
@@ -44,15 +49,16 @@ class GangScene {
     for (final f in fx) {
       f.age += dt;
       f.pos += f.velocity * dt;
-      if (f.kind == FxKind.bit) f.velocity += Offset(0, 7 * dt);
+      if (f.kind == FxKind.bit || f.kind == FxKind.shred) f.velocity = f.velocity * (1 - 2.2 * dt) + Offset(0, 6 * dt);
     }
     fx.removeWhere((f) => f.age >= f.life);
   }
 
-  void _bits(Offset at, Color? color, int count, double speed) {
+  void _bits(Offset at, Color? color, int count, double speed, {FxKind kind = FxKind.bit}) {
     for (var i = 0; i < count && fx.length < _maxFx; i++) {
       fx.add(GangFx(
-        FxKind.bit, at,
+        kind, at,
+        turn: _rng.nextDouble() * 6,
         velocity: Offset.fromDirection(_rng.nextDouble() * 2 * pi, speed * (0.4 + _rng.nextDouble())),
         size: 0.07 + _rng.nextDouble() * 0.07,
         life: 0.35 + _rng.nextDouble() * 0.3,
@@ -82,17 +88,29 @@ class GangScene {
     switch (e.kind) {
       case GangEventKind.pop:
         final big = e.balloon == BalloonKind.blimp;
-        _bits(at, big ? null : kBalloonColors[e.balloon!.index], big ? 40 : 5, big ? 6 : 3);
-        if (fx.length < _maxFx) fx.add(GangFx(FxKind.bang, at, size: e.size * 1.5, life: 0.16));
-        if (big) shake = 1;
+        _bits(at, big ? null : kBalloonColors[e.balloon!.index], big ? 45 : 5, big ? 7 : 3.6, kind: FxKind.shred);
+        if (fx.length < _maxFx) {
+          fx.add(GangFx(FxKind.bang, at, size: e.size * (big ? 3 : 1.7), life: big ? 0.4 : 0.2, color: kBalloonColors[e.balloon!.index], turn: _rng.nextDouble()));
+        }
+        if (big) {
+          fx.add(GangFx(FxKind.ring, at, size: 4, life: 0.6));
+          shake = 1;
+        }
       case GangEventKind.crack:
         if (e.balloon == BalloonKind.stone) _bits(at, kBalloonColors[5], 2, 2);
       case GangEventKind.boom:
-        fx.add(GangFx(FxKind.splat, at, size: e.size, life: 0.55, color: kBalloonColors[_rng.nextInt(5)]));
+        fx.add(GangFx(FxKind.splat, at, size: e.size, life: 0.8, color: const [Color(0xFFFF6BB5), Color(0xFF38C6F4), Color(0xFF45D06A), Color(0xFFFF4D5E)][e.tier], tier: e.tier, turn: _rng.nextDouble() * 6));
+        _bits(at, e.tier >= 3 ? null : const [Color(0xFFFF6BB5), Color(0xFF38C6F4), Color(0xFF45D06A)][e.tier], 5 + e.tier * 3, 4);
+        if (e.tier >= 3) {
+          fx.add(GangFx(FxKind.ring, at, size: e.size * 1.2, life: 0.35));
+          shake = max(shake, 0.25);
+        }
       case GangEventKind.frost:
-        fx.add(GangFx(FxKind.frost, at, size: e.size, life: 0.45));
+        fx.add(GangFx(FxKind.frost, at, size: e.size, life: 0.6 + e.tier * 0.1, tier: e.tier));
       case GangEventKind.egg:
-        _text(at - const Offset(0, 0.7), '+${e.amount}', kCoinColor);
+        fx.add(GangFx(FxKind.egg, at, size: 0.2 + e.tier * 0.05, life: 0.9, tier: e.tier));
+        _text(at - const Offset(0, 1.0), '+${e.amount}', kCoinColor);
+        if (e.tier >= 2) _bits(at - const Offset(0, 0.6), e.tier >= 3 ? kGemColor : kCoinColor, 6, 2.5, kind: FxKind.star);
       case GangEventKind.leak:
         _text(at - const Offset(0, 0.9), '-${e.amount}', const Color(0xFFFF6B78));
         _bits(at, const Color(0xFFFFB3D1), 8, 3);
@@ -101,7 +119,7 @@ class GangScene {
         _text(const Offset(GangEngine.width / 2, GangEngine.height / 2), 'Super! +${e.amount}', kCoinColor);
       case GangEventKind.confetti:
         for (var i = 0; i < 9; i++) {
-          _bits(Offset(_rng.nextDouble() * GangEngine.width, _rng.nextDouble() * GangEngine.height), null, 9, 5);
+          _bits(Offset(_rng.nextDouble() * GangEngine.width, _rng.nextDouble() * GangEngine.height), null, 12, 5, kind: FxKind.shred);
         }
         fx.add(GangFx(FxKind.ring, at, size: 10, life: 0.6));
         shake = 0.8;
@@ -114,10 +132,15 @@ class GangScene {
     }
   }
 
-  void placed(Guard g) => fx.add(GangFx(FxKind.ring, Offset(g.pos.x, g.pos.y), size: 1.1, life: 0.4));
+  void placed(Guard g) {
+    changed[g] = time;
+    fx.add(GangFx(FxKind.ring, Offset(g.pos.x, g.pos.y), size: 1.1, life: 0.4));
+  }
 
   void upgraded(Guard g) {
     placed(g);
-    _bits(Offset(g.pos.x, g.pos.y), const Color(0xFFFFE14D), 14, 3.5);
+    final o = Offset(g.pos.x, g.pos.y);
+    fx.add(GangFx(FxKind.beam, o, life: 0.9, tier: g.tier));
+    _bits(o, const Color(0xFFFFE14D), 8 + g.tier * 6, 4, kind: FxKind.star);
   }
 }

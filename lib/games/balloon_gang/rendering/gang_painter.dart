@@ -1,134 +1,17 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../logic/gang_engine.dart';
-import '../logic/gang_track.dart';
-import '../models/gang_levels.dart';
 import '../models/gang_types.dart';
 import 'gang_art.dart';
+import 'gang_brush.dart';
 import 'gang_scene.dart';
-
-class GangWorldColors {
-  final Color ground, blob, path, pathEdge, pathDots;
-  const GangWorldColors(this.ground, this.blob, this.path, this.pathEdge, this.pathDots);
-
-  static GangWorldColors of(GangWorld world) => const [
-        GangWorldColors(Color(0xFF93D96B), Color(0xFF82CC5C), Color(0xFFF4DFAE), Color(0xFFCFAE72), Color(0xFFE5C98E)),
-        GangWorldColors(Color(0xFFF9E3A8), Color(0xFFF2D68F), Color(0xFF77D3EA), Color(0xFF3FA6C9), Color(0xFFA8E8F6)),
-        GangWorldColors(Color(0xFFEDF6FF), Color(0xFFDCEBFA), Color(0xFFA9C8EA), Color(0xFF7FA5D1), Color(0xFFC6DDF4)),
-        GangWorldColors(Color(0xFF7466B8), Color(0xFF6759AA), Color(0xFFCBBDF7), Color(0xFF44387F), Color(0xFFB3A2EC)),
-      ][world.index];
-}
-
-/// Ground, path and decoration of a level. Never changes while playing.
-class GangGroundPainter extends CustomPainter {
-  final GangLevel level;
-  final GangTrack track;
-  GangGroundPainter(this.level) : track = GangTrack(level.path);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final colors = GangWorldColors.of(level.world);
-    canvas.save();
-    canvas.clipRect(Offset.zero & size);
-    canvas.scale(size.width / GangEngine.width);
-    canvas.drawRect(const Rect.fromLTWH(0, 0, GangEngine.width, GangEngine.height), Paint()..color = colors.ground);
-    final rng = Random(level.number * 7);
-    for (var i = 0; i < 16; i++) {
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(rng.nextDouble() * 16, rng.nextDouble() * 10),
-          width: 1.5 + rng.nextDouble() * 3,
-          height: 1 + rng.nextDouble() * 1.4,
-        ),
-        Paint()..color = colors.blob,
-      );
-    }
-
-    final way = Path()..addPolygon([for (final p in track.points) Offset(p.x, p.y)], false);
-    Paint stroke(Color c, double w) => Paint()
-      ..color = c
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(way, stroke(colors.pathEdge, GangEngine.trackHalf * 2 + 0.2));
-    canvas.drawPath(way, stroke(colors.path, GangEngine.trackHalf * 2));
-    for (var d = 0.6; d < track.length; d += 0.9) {
-      final p = track.at(d);
-      canvas.drawCircle(
-        Offset(p.x + rng.nextDouble() * 0.5 - 0.25, p.y + rng.nextDouble() * 0.5 - 0.25),
-        0.06 + rng.nextDouble() * 0.05,
-        Paint()..color = colors.pathDots,
-      );
-    }
-
-    for (var i = 0; i < 70; i++) {
-      final p = Point(rng.nextDouble() * 16, rng.nextDouble() * 10);
-      if (track.distanceTo(p) > 0.95) _decoration(canvas, Offset(p.x, p.y), i, rng);
-    }
-    canvas.restore();
-  }
-
-  void _decoration(Canvas canvas, Offset o, int i, Random rng) {
-    Paint fill(Color c) => Paint()..color = c;
-    Paint line(Color c, double w) => Paint()
-      ..color = c
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w
-      ..strokeCap = StrokeCap.round;
-    switch (level.world) {
-      case GangWorld.meadow:
-        if (i % 3 == 0) {
-          final c = const [Color(0xFFFF9CC2), Color(0xFFFFFFFF), Color(0xFFFFE36B)][i ~/ 3 % 3];
-          for (var k = 0; k < 5; k++) {
-            canvas.drawCircle(o + Offset.fromDirection(k * 2 * pi / 5, 0.1), 0.075, fill(c));
-          }
-          canvas.drawCircle(o, 0.06, fill(const Color(0xFFFFB02E)));
-        } else {
-          for (final dx in const [-0.1, 0.0, 0.1]) {
-            canvas.drawLine(o, o + Offset(dx, -0.18), line(const Color(0xFF6BB548), 0.05));
-          }
-        }
-      case GangWorld.beach:
-        if (i % 4 == 0) {
-          canvas.save();
-          canvas.translate(o.dx, o.dy);
-          canvas.rotate(rng.nextDouble() * 6);
-          canvas.drawPath(starPath(Offset.zero, 0.2, inner: 0.45), fill(const Color(0xFFFF9A6B)));
-          canvas.restore();
-        } else if (i % 4 == 1) {
-          canvas.drawArc(Rect.fromCircle(center: o, radius: 0.16), pi, pi, true, fill(const Color(0xFFFFC6D5)));
-        } else {
-          canvas.drawCircle(o, 0.045, fill(const Color(0xFFDDBB74)));
-        }
-      case GangWorld.snow:
-        if (i % 3 == 0) {
-          for (var k = 0; k < 3; k++) {
-            final d = Offset.fromDirection(k * pi / 3, 0.16);
-            canvas.drawLine(o - d, o + d, line(const Color(0xFFB9D6F2), 0.05));
-          }
-        } else {
-          canvas.drawCircle(o, 0.06, fill(Colors.white));
-        }
-      case GangWorld.moon:
-        if (i % 3 == 0) {
-          final r = 0.14 + rng.nextDouble() * 0.16;
-          canvas.drawOval(Rect.fromCenter(center: o, width: r * 2.4, height: r * 1.6), fill(const Color(0xFF584A99)));
-          canvas.drawOval(Rect.fromCenter(center: o + const Offset(0, 0.04), width: r * 1.9, height: r * 1.1), fill(const Color(0xFF64569F)));
-        } else if (i % 3 == 1) {
-          canvas.drawPath(starPath(o, 0.1, inner: 0.4), fill(const Color(0xFFFFE98A)));
-        }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant GangGroundPainter old) => old.level != level;
-}
+import 'gang_sprites.dart';
 
 /// Everything that moves.
 class GangPainter extends CustomPainter {
   final GangScene scene;
-  GangPainter({required this.scene, required Listenable clock}) : super(repaint: clock);
+  final GangSprites sprites;
+  GangPainter({required this.scene, required this.sprites, required Listenable clock}) : super(repaint: clock);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -136,46 +19,47 @@ class GangPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     canvas.scale(size.width / GangEngine.width);
+    sprites.setScale(size.width / GangEngine.width);
     final time = scene.time;
 
     for (final f in scene.fx.where((f) => f.kind == FxKind.splat)) {
       _splat(canvas, f);
     }
 
+    _cloudShadows(canvas, e.level.world, time);
     final selected = scene.selected;
     if (selected != null) _range(canvas, Offset(selected.pos.x, selected.pos.y), selected.stats.range, true);
 
     final end = Offset(e.track.end.x, e.track.end.y);
-    drawCake(canvas, end, 0.85, time: time, bites: 1 - e.hearts / e.loadout.startHearts);
+    drawCake(canvas, end, 0.92, time: time, bites: 1 - e.hearts / e.loadout.startHearts);
 
     for (final g in [...e.guards]..sort((a, b) => a.pos.y.compareTo(b.pos.y))) {
-      drawGuard(
-        canvas, g.kind, Offset(g.pos.x, g.pos.y), 0.58,
-        tier: g.tier,
-        level: g.level,
-        kick: g.sinceShot < 0.22 ? sin(g.sinceShot / 0.22 * pi) : 0,
+      // A happy jump after placing and upgrading
+      final since = time - (scene.changed[g] ?? -9);
+      final hop = since < 0.6 ? sin(since / 0.6 * pi) : 0.0;
+      sprites.guard(
+        canvas, g, Offset(g.pos.x, g.pos.y - hop * 0.35), (0.58 + g.tier * 0.025) * (1 + hop * 0.2),
+        attack: g.sinceShot / _attackTime(g.kind),
         time: time,
-        lookLeft: cos(g.aim) < -0.01,
       );
     }
 
+    for (final b in e.balloons) {
+      glow(canvas, Offset(b.pos.x + 0.14, b.pos.y + b.kind.radius * 0.95), b.kind.radius * 1.05, b.kind.radius * 0.42, const Color(0x66201038));
+    }
     for (final b in [...e.balloons]..sort((a, b) => a.distance.compareTo(b.distance))) {
       final o = Offset(b.pos.x, b.pos.y);
-      drawBalloon(
-        canvas, b.kind, o, b.kind.radius,
-        health: b.hp / b.maxHp,
-        time: time + b.maxHp + b.distance,
-        slowed: b.slowLeft > 0,
-        frozen: b.freezeLeft > 0 && b.kind != BalloonKind.blimp,
-      );
-      if (b.kind == BalloonKind.blimp) {
-        final bar = Rect.fromCenter(center: o - const Offset(0, 1.05), width: 1.8, height: 0.24);
-        canvas.drawRRect(RRect.fromRectAndRadius(bar.inflate(0.05), const Radius.circular(0.17)), Paint()..color = kGangInk);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(Rect.fromLTWH(bar.left, bar.top, bar.width * b.hp / b.maxHp, bar.height), const Radius.circular(0.12)),
-          Paint()..color = const Color(0xFF5BD06A),
-        );
+      if (b.kind != BalloonKind.blimp) {
+        sprites.balloon(canvas, b, o, time + b.distance);
+        continue;
       }
+      drawBalloon(canvas, b.kind, o, b.kind.radius, health: b.hp / b.maxHp, time: time, slowed: b.slowLeft > 0);
+      final box = Rect.fromCenter(center: o - const Offset(0, 1.05), width: 1.8, height: 0.24);
+      canvas.drawRRect(RRect.fromRectAndRadius(box.inflate(0.05), const Radius.circular(0.17)), Paint()..color = kGangInk);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(box.left, box.top, box.width * b.hp / b.maxHp, box.height), const Radius.circular(0.12)),
+        Paint()..color = const Color(0xFF5BD06A),
+      );
     }
 
     for (final s in e.shots) {
@@ -185,6 +69,8 @@ class GangPainter extends CustomPainter {
       _effect(canvas, f);
     }
 
+    _weather(canvas, e.level.world, time);
+
     final ghost = scene.ghost, at = scene.ghostAt;
     if (ghost != null && at != null) {
       _range(canvas, at, GuardStats.of(ghost, 0, e.loadout.guards[ghost] ?? 1).range, scene.ghostOk);
@@ -192,6 +78,95 @@ class GangPainter extends CustomPainter {
     }
     canvas.restore();
   }
+
+  static double _attackTime(GuardKind kind) => switch (kind) {
+        GuardKind.chicken => 0.9,
+        GuardKind.penguin => 0.6,
+        GuardKind.hedgehog => 0.32,
+        _ => 0.42,
+      };
+
+  void _cloudShadows(Canvas canvas, GangWorld world, double time) {
+    if (world == GangWorld.moon) return;
+    for (var i = 0; i < 3; i++) {
+      final x = (time * 0.35 + i * 8.3) % 24 - 4, y = 1.8 + i * 3.1;
+      for (final (dx, dy, r) in const [(-1.1, 0.1, 1.2), (0.0, 0.0, 1.7), (1.2, 0.15, 1.3)]) {
+        glow(canvas, Offset(x + dx, y + dy), r, r * 0.6, const Color(0x1F182048));
+      }
+    }
+  }
+
+  /// Butterflies, glittering water, snow or shooting stars.
+  void _weather(Canvas canvas, GangWorld world, double time) {
+    switch (world) {
+      case GangWorld.meadow:
+        for (var i = 0; i < 4; i++) {
+          final o = Offset(
+            8 + 7 * sin(time * (0.13 + i * 0.03) + i * 2.1),
+            5 + 4 * sin(time * (0.19 + i * 0.02) + i * 1.3),
+          );
+          final c = const [Color(0xFFFF9A3D), Color(0xFF6FC8FF), Color(0xFFFFE45C), Color(0xFFFF8FD0)][i];
+          glow(canvas, o + const Offset(0.12, 0.3), 0.16, 0.08, const Color(0x55201038));
+          at(canvas, o.dx, o.dy, () {
+            for (final side in const [-1.0, 1.0]) {
+              at(canvas, 0, 0, () {
+                canvas.drawOval(const Rect.fromLTRB(0.01, -0.16, 0.19, 0.03), fill(shade(c, 0.35)));
+                canvas.drawOval(const Rect.fromLTRB(0.02, -0.14, 0.17, 0.02), fill(c));
+                canvas.drawOval(const Rect.fromLTRB(0.01, 0.0, 0.14, 0.12), fill(shade(c, 0.12)));
+              }, sx: side * (0.35 + 0.65 * sin(time * 13 + i).abs()), sy: 1);
+            }
+            canvas.drawLine(const Offset(0, -0.08), const Offset(0, 0.09), line(const Color(0xFF3A2418), 0.04));
+          }, turn: sin(time * 0.7 + i) * 0.5);
+        }
+      case GangWorld.beach:
+        final track = scene.engine.track;
+        for (var i = 0; i < 26; i++) {
+          final p = track.at(track.length * ((i * 0.618) % 1));
+          final a = sin(time * 2.4 + i * 1.9);
+          if (a <= 0) continue;
+          final o = Offset(p.x + 0.3 * sin(i * 5.0), p.y + 0.3 * cos(i * 3.0));
+          at(canvas, o.dx, o.dy, () => canvas.drawPath(_sparkle, fill(Colors.white)), sx: a * 0.13);
+        }
+      case GangWorld.snow:
+        for (var i = 0; i < 45; i++) {
+          final y = (time * (0.5 + i % 5 * 0.16) + i * 1.37) % 10.6 - 0.3;
+          final x = (i * 3.71 + sin(time * 0.8 + i) * 0.5) % 16;
+          canvas.drawCircle(Offset(x, y), 0.035 + i % 4 * 0.017, fill(const Color(0xEEFFFFFF)));
+          canvas.drawCircle(Offset(x + 0.02, y + 0.03), 0.035 + i % 4 * 0.017, fill(const Color(0x336FA5DB)));
+        }
+      case GangWorld.moon:
+        for (var i = 0; i < 22; i++) {
+          final a = sin(time * 1.7 + i * 2.3);
+          if (a <= 0) continue;
+          at(canvas, (i * 6.17) % 16, (i * 3.83) % 10, () => canvas.drawPath(_sparkle, fill(const Color(0xDDFFF6C2))), sx: a * 0.12);
+        }
+        final t = time % 7;
+        if (t < 0.9) {
+          final o = Offset(-1 + t * 20, 0.6 + t * 4 + (time ~/ 7 % 3) * 1.5);
+          _trail(canvas, o, atan2(4, 20), 2.6, 0.09, const Color(0xFFFFF2A8));
+          canvas.drawPath(starPath(o, 0.17), fill(const Color(0xFFFFFBE0)));
+        }
+    }
+  }
+
+  static final Path _sparkle = starPath(Offset.zero, 1, points: 4, inner: 0.22);
+
+  /// Fading streak behind something fast.
+  void _trail(Canvas canvas, Offset o, double angle, double length, double w, Color c) {
+    at(canvas, o.dx, o.dy, () {
+      const box = Rect.fromLTRB(-1, -1, 0, 1);
+      canvas.drawPath(_streak, _trailPaint(c, box));
+    }, turn: angle, sx: length, sy: w);
+  }
+
+  static final Path _streak = Path()
+    ..moveTo(0, -1)
+    ..lineTo(-1, 0)
+    ..lineTo(0, 1)
+    ..close();
+  static final Map<Color, Paint> _trails = {};
+  static Paint _trailPaint(Color c, Rect box) => _trails[c] ??= Paint()
+    ..shader = LinearGradient(colors: [c.withValues(alpha: 0), c.withValues(alpha: 0.85)]).createShader(box);
 
   void _range(Canvas canvas, Offset o, double r, bool ok) {
     canvas.drawCircle(o, r, Paint()..color = Color(ok ? 0x40FFFFFF : 0x55F2494F));
@@ -204,43 +179,100 @@ class GangPainter extends CustomPainter {
     );
   }
 
+  /// Every upgrade step has its own projectile.
   void _shot(Canvas canvas, Shot s) {
     final o = Offset(s.pos.x, s.pos.y);
     final angle = atan2(s.velocity.y, s.velocity.x);
+    final tier = s.tier, spin = scene.time * 14;
     switch (s.from) {
       case GuardKind.raccoon:
-        canvas.drawCircle(o, 0.22, Paint()..color = kGangInk);
-        canvas.drawCircle(o, 0.17, Paint()..color = const Color(0xFFFF7DBB));
-        canvas.drawCircle(o - const Offset(0.06, 0.06), 0.05, Paint()..color = Colors.white);
+        // Flies in a high arc
+        final k = 1 - s.life / s.fullLife;
+        final high = sin(k * pi) * 0.9;
+        final r = 0.2 + tier * 0.045;
+        glow(canvas, o + const Offset(0, 0.1), r * 1.3, r * 0.6, const Color(0x77201038));
+        final c = const [Color(0xFFFF6BB5), Color(0xFF38C6F4), Color(0xFF45D06A), Color(0xFF3B2F5E)][tier];
+        final p = o - Offset(0, high);
+        if (tier >= 1) _trail(canvas, p, angle, 0.5 + tier * 0.2, r * 0.8, c);
+        at(canvas, p.dx, p.dy, () {
+          ball(canvas, 0, 0, 1, 1, c, edge: 0.16);
+          if (tier == 2) {
+            canvas.drawArc(const Rect.fromLTRB(-0.7, -0.7, 0.7, 0.7), 0.4, 2, false, line(const Color(0xFFFFE45C), 0.3));
+          } else if (tier == 3) {
+            // Rainbow bomb with a burning fuse
+            for (final (i, band) in const [Color(0xFFFF4D5E), Color(0xFFFFC52E), Color(0xFF45D06A)].indexed) {
+              canvas.drawArc(Rect.fromCircle(center: Offset.zero, radius: 0.76 - i * 0.2), -0.5, 2.2, false, line(band, 0.19));
+            }
+            canvas.drawLine(const Offset(0, -0.95), const Offset(0.25, -1.4), line(const Color(0xFFD9A045), 0.17));
+            canvas.drawPath(starPath(const Offset(0.28, -1.5), 0.5, points: 6, turn: spin), fill(const Color(0xFFFFD23C)));
+            canvas.drawCircle(const Offset(0.28, -1.5), 0.2, fill(Colors.white));
+          }
+          shine(canvas, -0.4, -0.45, 0.26, 0.15);
+        }, turn: tier == 3 ? sin(spin * 0.4) * 0.5 : spin * 0.3, sx: r);
       case GuardKind.octopus:
-        canvas.drawCircle(o, 0.15, Paint()..color = const Color(0xFF4B1F86));
-        canvas.drawCircle(o - const Offset(0.04, 0.04), 0.05, Paint()..color = const Color(0xFFB98BF0));
+        final c = const [Color(0xFF5B2D9B), Color(0xFF5B2D9B), Color(0xFFE0307E), Color(0xFF14C4E8)][tier];
+        final r = const [0.13, 0.14, 0.18, 0.18][tier];
+        if (tier >= 3) glow(canvas, o, r * 2.6, r * 2.6, const Color(0xAA55F0FF));
+        at(canvas, o.dx, o.dy, () {
+          // Drop with a tail; from step 1 on long and pointed
+          final tail = tier >= 1 ? -2.6 : -1.7;
+          final drop = Path()
+            ..moveTo(tail, 0)
+            ..quadraticBezierTo(-0.5, -1, 0.1, -0.95)
+            ..arcToPoint(const Offset(0.1, 0.95), radius: const Radius.circular(0.95))
+            ..quadraticBezierTo(-0.5, 1, tail, 0)
+            ..close();
+          solid(canvas, drop, c, edge: 0.18);
+          shine(canvas, 0.2, -0.4, 0.3, 0.17, 0.2);
+        }, turn: angle, sx: r);
+      case GuardKind.owl:
+        final c = const [Color(0xFFFFE0AE), Color(0xFFFFE0AE), Color(0xFFC9DBF5), Color(0xFFFFC52E)][tier];
+        if (tier >= 1) _trail(canvas, o, angle, 0.9 + tier * 0.5, 0.07 + tier * 0.035, tier == 3 ? const Color(0xFFFFB01F) : (tier == 2 ? const Color(0xFF8FC8FF) : Colors.white));
+        if (tier >= 3) glow(canvas, o, 0.6, 0.6, const Color(0xBBFFE27A));
+        at(canvas, o.dx, o.dy, () {
+          final quill = Path()
+            ..moveTo(1, 0)
+            ..quadraticBezierTo(0.2, -0.5, -0.8, -0.3)
+            ..lineTo(-0.55, 0)
+            ..lineTo(-0.8, 0.3)
+            ..quadraticBezierTo(0.2, 0.5, 1, 0)
+            ..close();
+          solid(canvas, quill, c, edge: 0.09);
+          canvas.drawLine(const Offset(-1.05, 0), const Offset(0.75, 0), line(shade(c, 0.45), 0.08));
+          if (tier >= 3) canvas.drawPath(starPath(const Offset(0.75, 0), 0.52, turn: spin), fill(const Color(0xFFFFFBE0)));
+        }, turn: angle, sx: 0.36 + tier * 0.035);
       default:
-        canvas.save();
-        canvas.translate(o.dx, o.dy);
-        canvas.rotate(angle);
-        final owl = s.from == GuardKind.owl;
-        final l = owl ? 0.36 : 0.26, w = owl ? 0.12 : 0.08;
-        final shape = Path()..addPolygon([Offset(l, 0), Offset(-l, -w), Offset(-l * 0.7, 0), Offset(-l, w)], true);
-        canvas.drawPath(shape, Paint()..color = owl ? const Color(0xFFFFE3B8) : const Color(0xFF8A5A3A));
-        canvas.drawPath(
-          shape,
-          Paint()
-            ..color = kGangInk
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.04,
-        );
-        canvas.restore();
+        final c = const [Color(0xFF94582F), Color(0xFFB0683A), Color(0xFFA9C4EA), Color(0xFFFFC52E)][tier];
+        if (tier >= 1) _trail(canvas, o, angle, 0.35 + tier * 0.25, 0.05 + tier * 0.03, tier == 3 ? const Color(0xFFFF8A1E) : (tier == 2 ? const Color(0xFF7FD0FF) : const Color(0xFFFFE9C4)));
+        if (tier >= 3) glow(canvas, o, 0.42, 0.42, const Color(0xAAFFD75E));
+        at(canvas, o.dx, o.dy, () {
+          solid(canvas, polygon(const [Offset(1, 0), Offset(-0.7, -0.3), Offset(-0.95, 0), Offset(-0.7, 0.3)]), c, edge: 0.1);
+          canvas.drawLine(const Offset(-0.6, -0.08), const Offset(0.65, -0.02), line(tint(c, 0.75), 0.1));
+        }, turn: angle, sx: 0.27 + tier * 0.04);
     }
   }
 
   void _splat(Canvas canvas, GangFx f) {
-    final paint = Paint()..color = f.color.withValues(alpha: 0.75 * (1 - f.t));
-    final r = f.size * Curves.easeOut.transform(min(1, f.t * 4));
-    canvas.drawCircle(f.pos, r * 0.72, paint);
-    for (var i = 0; i < 8; i++) {
-      canvas.drawCircle(f.pos + Offset.fromDirection(i * pi / 4 + 0.3, r * (0.75 + 0.1 * (i % 3))), r * 0.2, paint);
-    }
+    final r = f.size * Curves.easeOutBack.transform(min(1, f.t * 5));
+    final alpha = f.t < 0.4 ? 0.9 : 0.9 * (1 - (f.t - 0.4) / 0.6);
+    final colors = f.tier >= 3 ? const [Color(0xFFFF4D5E), Color(0xFFFFC52E), Color(0xFF45D06A), Color(0xFF38B6FF)] : [f.color];
+    at(canvas, f.pos.dx, f.pos.dy, () {
+      for (final (n, c) in colors.indexed) {
+        final k = 1 - n * 0.23;
+        final paint = Paint()..color = shade(c, 0.12).withValues(alpha: alpha);
+        final blot = Path();
+        for (var i = 0; i <= 40; i++) {
+          final a = i * pi / 20;
+          final d = k * (0.72 + 0.2 * sin(a * 5 + n) + 0.09 * sin(a * 9 + 1));
+          i == 0 ? blot.moveTo(cos(a) * d, sin(a) * d) : blot.lineTo(cos(a) * d, sin(a) * d);
+        }
+        canvas.drawPath(blot, paint);
+        for (var i = 0; i < 6; i++) {
+          canvas.drawCircle(Offset.fromDirection(i * 1.05 + n, k * (0.95 + 0.08 * (i % 3))), 0.07 + 0.03 * (i % 2), paint);
+        }
+        canvas.drawCircle(Offset(-0.22 * k, -0.26 * k), 0.13 * k, Paint()..color = Colors.white.withValues(alpha: alpha * 0.55));
+      }
+    }, turn: f.turn, sx: max(0.01, r));
   }
 
   void _effect(Canvas canvas, GangFx f) {
@@ -249,22 +281,51 @@ class GangPainter extends CustomPainter {
       case FxKind.splat:
         break;
       case FxKind.bit:
-        canvas.drawCircle(f.pos, f.size * (0.4 + 0.6 * fade), Paint()..color = f.color);
+        canvas.drawCircle(f.pos, f.size * (0.4 + 0.6 * fade), fill(f.color));
+      case FxKind.shred:
+        // Torn piece of a balloon
+        at(canvas, f.pos.dx, f.pos.dy, () {
+          canvas.drawPath(_shred, fill(shade(f.color, 0.25)));
+          canvas.drawPath(_shredLight, fill(tint(f.color, 0.15)));
+        }, turn: f.turn + f.age * 9, sx: f.size * 1.5 * (0.35 + 0.65 * fade));
+      case FxKind.star:
+        at(canvas, f.pos.dx, f.pos.dy, () {
+          canvas.drawPath(_star, fill(f.color));
+          canvas.drawPath(_star, line(shade(f.color, 0.4), 0.14));
+        }, turn: f.turn + f.age * 5, sx: f.size * 2 * (0.2 + 0.8 * fade));
       case FxKind.bang:
-        canvas.drawPath(
-          starPath(f.pos, f.size * (0.7 + 0.5 * f.t), points: 8, inner: 0.6),
-          Paint()..color = Colors.white.withValues(alpha: 0.9 * fade),
-        );
-      case FxKind.ring || FxKind.frost:
-        final r = f.size * Curves.easeOut.transform(f.t);
-        if (f.kind == FxKind.frost) canvas.drawCircle(f.pos, r, Paint()..color = const Color(0xFFA8E6FF).withValues(alpha: 0.4 * fade));
+        final r = f.size * (0.7 + 0.6 * f.t);
+        canvas.drawPath(starPath(f.pos, r, points: 9, inner: 0.62, turn: f.turn), Paint()..color = tint(f.color, 0.4).withValues(alpha: 0.9 * fade));
+        canvas.drawPath(starPath(f.pos, r * 0.68, points: 9, inner: 0.6, turn: f.turn + 0.3), Paint()..color = Colors.white.withValues(alpha: fade));
+      case FxKind.ring:
         canvas.drawCircle(
-          f.pos, r,
+          f.pos, f.size * Curves.easeOut.transform(f.t),
           Paint()
             ..color = Colors.white.withValues(alpha: fade)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.12,
+            ..strokeWidth = 0.05 + 0.16 * fade,
         );
+      case FxKind.frost:
+        _frost(canvas, f, fade);
+      case FxKind.egg:
+        final o = f.pos - Offset(f.t * 0.5, sin(min(1, f.t * 1.15) * pi) * 1.1 + 0.2);
+        if (f.t < 0.87) drawEgg(canvas, o, f.size * 1.25, f.tier);
+      case FxKind.beam:
+        final w = 0.75 * sin(min(1, f.t * 1.6) * pi * 0.5) * (0.4 + 0.6 * fade);
+        final rect = Rect.fromLTRB(f.pos.dx - w, f.pos.dy - 3.6, f.pos.dx + w, f.pos.dy + 0.55);
+        canvas.drawRect(
+          rect,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [const Color(0x00FFE27A), const Color(0xFFFFF0A8).withValues(alpha: 0.75 * fade)],
+            ).createShader(rect),
+        );
+        for (var i = 0; i < 3 + f.tier; i++) {
+          final y = f.pos.dy + 0.4 - ((f.t * 1.4 + i * 0.21) % 1) * 3;
+          at(canvas, f.pos.dx + sin(i * 2.4 + f.t * 7) * 0.65, y, () => canvas.drawPath(_star, fill(const Color(0xFFFFE45C))), turn: f.t * 6 + i, sx: 0.22 * fade);
+        }
       case FxKind.text:
         final text = f.text!;
         canvas.save();
@@ -278,6 +339,41 @@ class GangPainter extends CustomPainter {
     }
   }
 
+  static final Path _shred = polygon(const [Offset(-1, -0.4), Offset(-0.1, -0.8), Offset(1, -0.2), Offset(0.3, 0.1), Offset(0.6, 0.8), Offset(-0.5, 0.5)]);
+  static final Path _shredLight = polygon(const [Offset(-0.75, -0.35), Offset(-0.1, -0.6), Offset(0.6, -0.2), Offset(-0.1, 0.1)]);
+  static final Path _star = starPath(Offset.zero, 1);
+
+  /// Cold wind, then ice needles, at the end a real snow storm.
+  void _frost(Canvas canvas, GangFx f, double fade) {
+    final r = f.size * Curves.easeOut.transform(f.t);
+    canvas.drawCircle(
+      f.pos, max(0.01, r),
+      Paint()
+        ..shader = RadialGradient(colors: [
+          const Color(0x00A8E6FF),
+          Color(f.tier >= 3 ? 0xFF7FC8FF : 0xFFA8E6FF).withValues(alpha: (0.45 + f.tier * 0.1) * fade),
+        ]).createShader(Rect.fromCircle(center: f.pos, radius: max(0.01, r))),
+    );
+    canvas.drawCircle(f.pos, r, Paint()..color = Colors.white.withValues(alpha: fade)..style = PaintingStyle.stroke..strokeWidth = 0.09);
+    final flakes = 6 + f.tier * 2;
+    for (var i = 0; i < flakes; i++) {
+      final a = i * 2 * pi / flakes + f.t * 1.4;
+      final o = f.pos + Offset.fromDirection(a, r * (i.isEven ? 0.92 : 0.62));
+      at(canvas, o.dx, o.dy, () => snowflake(canvas, 1, Colors.white, 0.16), turn: f.t * 5 + i, sx: (0.13 + f.tier * 0.02) * (0.3 + 0.7 * fade));
+    }
+    if (f.tier >= 2) {
+      for (var i = 0; i < 10; i++) {
+        final a = i * pi / 5 + 0.2;
+        final o = f.pos + Offset.fromDirection(a, f.size * 0.78);
+        final h = sin(min(1, f.t * 1.3) * pi) * (f.tier >= 3 ? 0.75 : 0.5);
+        if (h > 0.02) iceShard(canvas, o.dx, o.dy + 0.15, h, cos(a) * 0.12);
+      }
+    }
+    if (f.tier >= 3) {
+      at(canvas, f.pos.dx, f.pos.dy, () => snowflake(canvas, 1, const Color(0xCCFFFFFF), 0.07), turn: -f.t, sx: max(0.01, r * 0.8 * fade));
+    }
+  }
+
   @override
-  bool shouldRepaint(covariant GangPainter old) => old.scene != scene;
+  bool shouldRepaint(covariant GangPainter old) => old.scene != scene || old.sprites != sprites;
 }

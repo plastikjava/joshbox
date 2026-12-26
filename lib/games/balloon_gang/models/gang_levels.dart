@@ -47,14 +47,16 @@ class GangLevels {
   }
 
   static List<List<WaveGroup>> _waves(int n) {
-    final total = 5 + n ~/ 3;
-    return [for (var w = 0; w < total; w++) _wave(n, w, last: w == total - 1)];
+    final total = 10 + n ~/ 4;
+    // Later levels end with much stronger waves; the way there is spread over all rounds.
+    final peak = 4.6 + n / 3;
+    return [for (var w = 0; w < total; w++) _wave(n, w, peak * w / (total - 1), last: w == total - 1)];
   }
 
-  static List<WaveGroup> _wave(int n, int w, {required bool last}) {
+  static List<WaveGroup> _wave(int n, int w, double strength, {required bool last}) {
     // Total pops of the wave and the strongest balloon in it
-    final budget = (7 + 2.4 * n) * (0.65 + 0.5 * w) * (1 + 0.022 * n * w);
-    final top = (n * 0.15 + w * 0.5).floor().clamp(0, BalloonKind.stone.index);
+    final budget = (7 + 2.4 * n) * (0.65 + 0.5 * strength) * (1 + 0.022 * n * strength);
+    final top = (n * 0.15 + strength * 0.5).floor().clamp(0, BalloonKind.stone.index);
     final strong = BalloonKind.values[top];
     final weak = BalloonKind.values[max(0, top - 1 - w % 2)];
 
@@ -62,7 +64,7 @@ class GangLevels {
     var start = 0.0;
     void add(BalloonKind kind, double share) {
       final count = max(1, (budget * share / kind.strength).round());
-      final gap = (11 / count).clamp(0.28, 0.95);
+      final gap = (9 / count).clamp(0.26, 0.9);
       groups.add(WaveGroup(kind, count, gap, start));
       start += count * gap * 0.75 + 1.2;
     }

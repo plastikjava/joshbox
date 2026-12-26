@@ -50,6 +50,7 @@ void main() {
         }
       }
       expect(free, greaterThan(30), reason: 'level ${level.number}');
+      expect(level.waves.length, greaterThanOrEqualTo(10));
       expect(level.waves.every((w) => w.every((g) => g.count > 0)), isTrue);
       expect(level.waves.last.any((g) => g.kind == BalloonKind.blimp), level.hasBoss);
     }

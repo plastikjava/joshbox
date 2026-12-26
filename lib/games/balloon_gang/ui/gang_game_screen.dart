@@ -9,8 +9,10 @@ import '../logic/gang_engine.dart';
 import '../models/gang_levels.dart';
 import '../models/gang_types.dart';
 import '../rendering/gang_art.dart';
+import '../rendering/gang_ground.dart';
 import '../rendering/gang_painter.dart';
 import '../rendering/gang_scene.dart';
+import '../rendering/gang_sprites.dart';
 import 'gang_team_screen.dart';
 import 'gang_widgets.dart';
 
@@ -26,7 +28,7 @@ class GangGameScreen extends StatefulWidget {
   State<GangGameScreen> createState() => _GangGameScreenState();
 }
 
-class _GangGameScreenState extends State<GangGameScreen> with SingleTickerProviderStateMixin {
+class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStateMixin {
   static const Map<int, String> _tips = {
     1: 'Zieh Piks auf die Wiese, nah an den Weg!',
     2: 'Neu: Otto spritzt in alle Richtungen. Stell ihn in eine Kurve!',
@@ -41,8 +43,12 @@ class _GangGameScreenState extends State<GangGameScreen> with SingleTickerProvid
 
   late GangEngine _engine;
   late GangScene _scene;
+  GangSprites? _sprites;
   late final Ticker _ticker;
   final ValueNotifier<double> _clock = ValueNotifier(0);
+
+  /// Moves the pictures in the upgrade panel.
+  late final AnimationController _preview;
   final GlobalKey _fieldKey = GlobalKey();
   Duration _lastElapsed = Duration.zero;
 
@@ -62,7 +68,18 @@ class _GangGameScreenState extends State<GangGameScreen> with SingleTickerProvid
   void initState() {
     super.initState();
     _setUp();
+    _preview = AnimationController(vsync: this, duration: const Duration(seconds: 6));
     _ticker = createTicker(_onTick)..start();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    if (_sprites?.devicePixelRatio != ratio) {
+      _sprites?.dispose();
+      _sprites = GangSprites(ratio);
+    }
   }
 
   void _setUp() {
@@ -76,6 +93,8 @@ class _GangGameScreenState extends State<GangGameScreen> with SingleTickerProvid
 
   @override
   void dispose() {
+    _sprites?.dispose();
+    _preview.dispose();
     _ticker.dispose();
     _clock.dispose();
     super.dispose();
@@ -139,7 +158,7 @@ class _GangGameScreenState extends State<GangGameScreen> with SingleTickerProvid
     state.recordBalloonResult(n, _stars, _engine.pops, _gems);
     _newGuards = [for (final k in GuardKind.values) if (state.guardUnlocked(k) && !before.contains(k)) k];
     _cancelPlacing();
-    _scene.selected = null;
+    _select(null);
     _cardAt = _scene.time + 1.3;
   }
 
@@ -227,7 +246,12 @@ class _GangGameScreenState extends State<GangGameScreen> with SingleTickerProvid
       if (d < 0.9 && (best == null || d < best.pos.distanceTo(p))) best = g;
     }
     if (best != null) widget.sound.playTap();
-    setState(() => _scene.selected = best);
+    setState(() => _select(best));
+  }
+
+  void _select(Guard? guard) {
+    _scene.selected = guard;
+    guard == null ? _preview.stop() : _preview.repeat();
   }
 
   void _upgrade(Guard guard) {
@@ -245,7 +269,7 @@ class _GangGameScreenState extends State<GangGameScreen> with SingleTickerProvid
     widget.sound.playBrick(4);
     setState(() {
       _engine.sell(guard);
-      _scene.selected = null;
+      _select(null);
     });
   }
 
@@ -269,10 +293,19 @@ class _GangGameScreenState extends State<GangGameScreen> with SingleTickerProvid
     return ListenableBuilder(
       listenable: widget.appState,
       builder: (context, _) => Scaffold(
-        backgroundColor: colors.pathEdge,
+        backgroundColor: colors.frame,
         body: Stack(
           fit: StackFit.expand,
           children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  radius: 1.1,
+                  colors: [Color.lerp(colors.frame, Colors.white, 0.3)!, colors.frame, Color.lerp(colors.frame, kDashInk, 0.45)!],
+                  stops: const [0, 0.55, 1],
+                ),
+              ),
+            ),
             SafeArea(
               child: Padding(
                 padding: const EdgeInsets.all(8),
@@ -380,8 +413,16 @@ class _GangGameScreenState extends State<GangGameScreen> with SingleTickerProvid
     final tip = _engine.wave == 0 && _engine.phase == GangPhase.build
         ? (widget.level.number == 1 && _engine.guards.isNotEmpty ? 'Super! Drück jetzt auf Start!' : _tips[widget.level.number])
         : null;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: const [BoxShadow(color: Color(0x66201038), blurRadius: 14, offset: Offset(0, 5))],
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: kDashInk, width: 4),
+      ),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -401,8 +442,8 @@ class _GangGameScreenState extends State<GangGameScreen> with SingleTickerProvid
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  RepaintBoundary(child: CustomPaint(painter: GangGroundPainter(widget.level))),
-                  RepaintBoundary(child: CustomPaint(painter: GangPainter(scene: _scene, clock: _clock))),
+                  GangGround(widget.level),
+                  RepaintBoundary(child: CustomPaint(painter: GangPainter(scene: _scene, sprites: _sprites!, clock: _clock))),
                 ],
               ),
             ),
@@ -629,8 +670,6 @@ class _GangGameScreenState extends State<GangGameScreen> with SingleTickerProvid
   }
 
   Widget _guardPanel(Guard guard) {
-    final full = guard.tier >= GuardKind.maxTier;
-    final cost = full ? 0 : guard.kind.tierCost(guard.tier);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(8),
@@ -639,76 +678,127 @@ class _GangGameScreenState extends State<GangGameScreen> with SingleTickerProvid
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: kDashInk, width: 3),
       ),
-      child: FittedBox(
-        child: SizedBox(
-          width: 210,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final pictures = _guardPictures(guard);
+          final buttons = _guardButtons(guard);
+          // On phones the buttons sit beside the pictures, so they stay big
+          final flat = box.maxWidth > box.maxHeight * 0.95;
+          return FittedBox(
+            child: SizedBox(
+              width: flat ? 270 : 210,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox.square(dimension: 84, child: CustomPaint(painter: GuardPainter(guard.kind, tier: guard.tier, level: guard.level))),
-                  Expanded(
-                    child: Text(
-                      guard.kind.label,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: kDashInk, fontSize: 23, fontWeight: FontWeight.w900),
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () {
-                      widget.sound.playTap();
-                      setState(() => _scene.selected = null);
-                    },
-                    behavior: HitTestBehavior.opaque,
-                    child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.close_rounded, color: kDashInk, size: 30)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                full ? 'Super stark!' : guard.kind.tierNames[guard.tier],
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xFF6E5E8C), fontSize: 17, height: 1.15, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 6),
-              if (!full)
-                SizedBox(
-                  height: 62,
-                  width: double.infinity,
-                  child: GangButton(
-                    key: const ValueKey('upgrade'),
-                    label: 'Verbessern, $cost Münzen',
-                    color: _engine.coins >= cost ? kDashGreen : const Color(0xFFD3CDDD),
-                    onTap: () => _upgrade(guard),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.star_rounded, color: kDashInk, size: 30),
-                        const SizedBox(width: 4),
-                        GangCount(GangIcon.coin, '$cost', size: 24),
-                      ],
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 6),
-              SizedBox(
-                height: 44,
-                width: double.infinity,
-                child: GangButton(
-                  color: const Color(0xFFFFD9DF),
-                  onTap: () => _sell(guard),
-                  child: Row(
+                  Row(
                     children: [
-                      const Text('Weg ', style: TextStyle(color: kDashInk, fontSize: 17, fontWeight: FontWeight.w900)),
-                      GangCount(GangIcon.coin, '+${guard.sellValue}', size: 17),
+                      const SizedBox(width: 42),
+                      Expanded(
+                        child: Text(
+                          guard.kind.label,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: kDashInk, fontSize: 23, height: 1.1, fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () {
+                          widget.sound.playTap();
+                          setState(() => _select(null));
+                        },
+                        behavior: HitTestBehavior.opaque,
+                        child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.close_rounded, color: kDashInk, size: 30)),
+                      ),
                     ],
                   ),
-                ),
+                  if (flat)
+                    Row(children: [SizedBox(width: 130, child: FittedBox(child: pictures)), const SizedBox(width: 8), Expanded(child: buttons)])
+                  else ...[
+                    pictures,
+                    const SizedBox(height: 4),
+                    buttons,
+                  ],
+                ],
               ),
-            ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// How the hero looks now and after the upgrade.
+  Widget _guardPictures(Guard guard) {
+    final full = guard.tier >= GuardKind.maxTier;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox.square(
+          dimension: full ? 120 : 76,
+          child: CustomPaint(painter: GuardPainter(guard.kind, tier: guard.tier, level: guard.level, clock: _preview)),
+        ),
+        if (!full) ...[
+          const Icon(Icons.play_arrow_rounded, color: Color(0xFFFF9A1E), size: 26),
+          Container(
+            width: 104,
+            height: 104,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const RadialGradient(colors: [Color(0xFFFFFFFF), Color(0xFFFFE9A6)]),
+              border: Border.all(color: const Color(0xFFFFC52E), width: 3),
+            ),
+            child: CustomPaint(painter: GuardPainter(guard.kind, tier: guard.tier + 1, level: guard.level, clock: _preview)),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _guardButtons(Guard guard) {
+    final full = guard.tier >= GuardKind.maxTier;
+    final cost = full ? 0 : guard.kind.tierCost(guard.tier);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          full ? 'Super stark!' : guard.kind.tierNames[guard.tier],
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Color(0xFF6E5E8C), fontSize: 17, height: 1.15, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 6),
+        if (!full)
+          SizedBox(
+            height: 62,
+            width: double.infinity,
+            child: GangButton(
+              key: const ValueKey('upgrade'),
+              label: 'Verbessern, $cost Münzen',
+              color: _engine.coins >= cost ? kDashGreen : const Color(0xFFD3CDDD),
+              onTap: () => _upgrade(guard),
+              child: Row(
+                children: [
+                  const Icon(Icons.star_rounded, color: kDashInk, size: 30),
+                  const SizedBox(width: 4),
+                  GangCount(GangIcon.coin, '$cost', size: 24),
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 44,
+          width: double.infinity,
+          child: GangButton(
+            color: const Color(0xFFFFD9DF),
+            onTap: () => _sell(guard),
+            child: Row(
+              children: [
+                const Text('Weg ', style: TextStyle(color: kDashInk, fontSize: 17, fontWeight: FontWeight.w900)),
+                GangCount(GangIcon.coin, '+${guard.sellValue}', size: 17),
+              ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 

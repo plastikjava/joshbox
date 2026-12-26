@@ -6,7 +6,7 @@ import '../../dino_dash/ui/dash_widgets.dart';
 import '../models/gang_levels.dart';
 import '../models/gang_types.dart';
 import '../rendering/gang_art.dart';
-import '../rendering/gang_painter.dart';
+import '../rendering/gang_ground.dart';
 import 'gang_game_screen.dart';
 import 'gang_team_screen.dart';
 import 'gang_widgets.dart';
@@ -138,9 +138,13 @@ class _GangLevelMapScreenState extends State<GangLevelMapScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
       decoration: BoxDecoration(
-        color: colors.ground,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [colors.light, colors.dark],
+        ),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: colors.pathEdge, width: 4),
+        border: Border.all(color: colors.frame, width: 4),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

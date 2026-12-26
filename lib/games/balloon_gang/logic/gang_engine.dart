@@ -15,7 +15,8 @@ class GangEvent {
   final int amount;
   final BalloonKind? balloon;
   final GuardKind? guard;
-  const GangEvent(this.kind, this.at, {this.size = 0, this.amount = 0, this.balloon, this.guard});
+  final int tier;
+  const GangEvent(this.kind, this.at, {this.size = 0, this.amount = 0, this.balloon, this.guard, this.tier = 0});
 }
 
 class Balloon {
@@ -54,14 +55,16 @@ class Guard {
 
 class Shot {
   final GuardKind from;
+  final int tier;
   Point<double> pos;
   final Point<double> velocity;
   double life;
+  final double fullLife;
   int pierce;
   final int damage;
   final double splash;
   final Set<Balloon> hit = {};
-  Shot(this.from, this.pos, this.velocity, this.life, this.pierce, this.damage, this.splash);
+  Shot(this.from, this.tier, this.pos, this.velocity, this.life, this.pierce, this.damage, this.splash) : fullLife = life;
 }
 
 class _Spawn {
@@ -189,6 +192,9 @@ class GangEngine {
     _rest += dt;
     while (_rest >= _step) {
       _rest -= _step;
+      for (final g in guards) {
+        g.sinceShot += _step;
+      }
       if (phase == GangPhase.wave) _tick();
     }
     final events = [..._events];
@@ -224,7 +230,6 @@ class GangEngine {
     }
 
     for (final g in guards) {
-      g.sinceShot += _step;
       g.wait -= _step;
       if (g.wait <= 0) _act(g);
     }
@@ -236,7 +241,7 @@ class GangEngine {
   void _waveDone() {
     wave++;
     shots.clear();
-    final bonus = 45 + 5 * wave;
+    final bonus = 30 + 3 * wave;
     coins += bonus;
     _emit(GangEvent(GangEventKind.waveDone, track.end, amount: bonus));
     phase = wave == waves ? GangPhase.won : GangPhase.build;
@@ -249,7 +254,7 @@ class GangEngine {
       g.wait = s.cooldown;
       g.sinceShot = 0;
       coins += s.income;
-      _emit(GangEvent(GangEventKind.egg, g.pos, amount: s.income));
+      _emit(GangEvent(GangEventKind.egg, g.pos, amount: s.income, tier: g.tier));
       return;
     }
     final target = _target(g);
@@ -258,7 +263,7 @@ class GangEngine {
     g.sinceShot = 0;
 
     if (g.kind == GuardKind.penguin) {
-      _emit(GangEvent(GangEventKind.frost, g.pos, size: s.range));
+      _emit(GangEvent(GangEventKind.frost, g.pos, size: s.range, tier: g.tier));
       for (final b in _within(g.pos, s.range)) {
         b.slowLeft = max(b.slowLeft, s.slowTime);
         b.freezeLeft = max(b.freezeLeft, s.freezeTime);
@@ -274,11 +279,11 @@ class GangEngine {
       aim = track.at(target.distance + target.speed * g.pos.distanceTo(aim) / speed);
     }
     g.aim = atan2(aim.y - g.pos.y, aim.x - g.pos.x);
-    _emit(GangEvent(GangEventKind.shoot, g.pos, guard: g.kind));
+    _emit(GangEvent(GangEventKind.shoot, g.pos, guard: g.kind, tier: g.tier));
     for (var i = 0; i < s.shots; i++) {
       final angle = g.aim + (g.kind == GuardKind.octopus ? i * 2 * pi / s.shots : (i - (s.shots - 1) / 2) * 0.22);
       final reach = g.kind == GuardKind.raccoon ? g.pos.distanceTo(aim) : s.range * 1.25;
-      shots.add(Shot(g.kind, g.pos, Point(cos(angle), sin(angle)) * speed, reach / speed, s.pierce, s.damage, s.splash));
+      shots.add(Shot(g.kind, g.tier, g.pos, Point(cos(angle), sin(angle)) * speed, reach / speed, s.pierce, s.damage, s.splash));
     }
   }
 
@@ -303,7 +308,7 @@ class GangEngine {
       shot.life -= _step;
       if (shot.splash > 0) {
         if (shot.life <= 0) {
-          _emit(GangEvent(GangEventKind.boom, shot.pos, size: shot.splash));
+          _emit(GangEvent(GangEventKind.boom, shot.pos, size: shot.splash, tier: shot.tier));
           for (final b in _within(shot.pos, shot.splash)) {
             _damage(b, shot.damage);
           }
