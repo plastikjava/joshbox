@@ -9,6 +9,7 @@ import '../logic/meowdoku_engine.dart';
 import '../logic/meowdoku_generator.dart';
 import '../models/meowdoku_types.dart';
 import '../rendering/meowdoku_painter.dart';
+import 'meow_widgets.dart';
 
 class MeowdokuGameScreen extends StatefulWidget {
   final AppState appState;
@@ -31,7 +32,11 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
   late MeowdokuEngine _engine;
   late final Ticker _ticker;
   Duration _lastElapsed = Duration.zero;
-  double _time = 0;
+
+  /// Drives all animations; widgets themselves only rebuild after player input.
+  final ValueNotifier<double> _clock = ValueNotifier(0);
+  final Map<MeowPos, double> _placedAt = {};
+  double _wonAt = 0;
 
   bool _catMode = true; // true = tap places Cat, false = tap/swipe places X
   MeowHint? _activeHint;
@@ -49,14 +54,14 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
           ? 0.016
           : ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.0, 0.05);
       _lastElapsed = elapsed;
-      _time += dt;
-      if (mounted) setState(() {});
+      _clock.value += dt;
     })..start();
   }
 
   @override
   void dispose() {
     _ticker.dispose();
+    _clock.dispose();
     super.dispose();
   }
 
@@ -74,6 +79,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
     if (_catMode) {
       final hadCat = _engine.grid[pos.r][pos.c] == CellMark.cat;
       final conflict = _engine.toggleCat(pos.r, pos.c);
+      if (!hadCat) _placedAt[pos] = _clock.value;
       if (conflict) {
         widget.sound.playMeowOops();
         widget.sound.hapticHeavy();
@@ -112,6 +118,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
         );
       }
       _showWin = true;
+      _wonAt = _clock.value;
       widget.sound.playWin();
       widget.sound.hapticHeavy();
     }
@@ -122,10 +129,10 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
     showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: AppColors.cardDark,
+        backgroundColor: MeowColors.plum,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: Color(0xFF1ED796), width: 2),
+          side: const BorderSide(color: MeowColors.honey, width: 3),
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
@@ -139,15 +146,15 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                   style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
                 ),
                 const SizedBox(height: 14),
-                const _RuleRow(Icons.swap_horiz_rounded, Color(0xFF2CF5FF), 'In jeder Zeile genau 1 Katze'),
-                const _RuleRow(Icons.swap_vert_rounded, Color(0xFFFFD147), 'In jeder Spalte genau 1 Katze'),
-                const _RuleRow(Icons.palette_rounded, Color(0xFFFF6B9D), 'In jeder Farbe genau 1 Katze'),
-                const _RuleRow(Icons.block_rounded, Color(0xFFFF5E73), 'Katzen dürfen sich nicht berühren\n(auch nicht diagonal!)'),
+                const _RuleRow(Icons.swap_horiz_rounded, MeowColors.sky, 'In jeder Zeile genau 1 Katze'),
+                const _RuleRow(Icons.swap_vert_rounded, MeowColors.honey, 'In jeder Spalte genau 1 Katze'),
+                const _RuleRow(Icons.palette_rounded, MeowColors.lilac, 'In jeder Farbe genau 1 Katze'),
+                const _RuleRow(Icons.block_rounded, MeowColors.rose, 'Katzen dürfen sich nicht berühren\n(auch nicht diagonal!)'),
                 const SizedBox(height: 16),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1ED796),
-                    foregroundColor: AppColors.bgDeep,
+                    backgroundColor: MeowColors.mint,
+                    foregroundColor: MeowColors.ink,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
                   ),
@@ -166,6 +173,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
     widget.sound.playTap();
     setState(() {
       _engine.reset();
+      _placedAt.clear();
       _activeHint = null;
       _showWin = false;
     });
@@ -180,18 +188,21 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
       builder: (context, _) {
         final conflicts = _engine.getConflicts();
         return Scaffold(
-          backgroundColor: const Color(0xFF092324),
+          backgroundColor: MeowColors.night,
           body: Stack(
             children: [
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: MeowBackdropPainter(_time),
-                ),
+              const Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: MeowBackdropPainter()))),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: 32,
+                child: RepaintBoundary(child: CustomPaint(painter: MeowLightsPainter(_clock))),
               ),
               SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    child: Row(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(
                       children: [
                         // Left Panel: Level, Cat counter, Tool toggle, Auto-X
                         SizedBox(
@@ -199,39 +210,46 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _MeowCard(
-                                border: const Color(0xFF1ED796),
+                              MeowPanel(
                                 child: Column(
                                   children: [
                                     Text(
                                       widget.level.isRandom
-                                          ? 'ZUFALL ${widget.level.size}×${widget.level.size}'
-                                          : 'LEVEL ${widget.level.number} · ${widget.level.size}×${widget.level.size}',
+                                          ? 'Zufall · ${widget.level.size}×${widget.level.size}'
+                                          : 'Level ${widget.level.number} · ${widget.level.size}×${widget.level.size}',
                                       style: const TextStyle(
-                                        color: Color(0xFF42F58D),
-                                        fontSize: 13,
+                                        color: MeowColors.honey,
+                                        fontSize: 15,
                                         fontWeight: FontWeight.w900,
                                       ),
                                     ),
-                                    const SizedBox(height: 6),
+                                    const SizedBox(height: 8),
+                                    // One paw per cat that still has to be found
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       children: [
-                                        SizedBox(
-                                          width: 34,
-                                          height: 34,
-                                          child: CustomPaint(painter: _MiniCatPainter(skin)),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          '${_engine.catsPlaced} / ${_engine.size}',
-                                          style: TextStyle(
-                                            color: conflicts.isNotEmpty ? const Color(0xFFFF5E73) : Colors.white,
-                                            fontSize: 28,
-                                            fontWeight: FontWeight.w900,
+                                        for (var i = 0; i < _engine.size; i++)
+                                          SizedBox(
+                                            width: 22,
+                                            height: 24,
+                                            child: CustomPaint(
+                                              painter: MeowPawPainter(
+                                                i >= _engine.catsPlaced
+                                                    ? Colors.white.withValues(alpha: 0.18)
+                                                    : (conflicts.isNotEmpty ? MeowColors.rose : MeowColors.honey),
+                                              ),
+                                            ),
                                           ),
-                                        ),
                                       ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${_engine.catsPlaced} von ${_engine.size} Katzen',
+                                      style: const TextStyle(
+                                        color: MeowColors.cream,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -239,54 +257,59 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                               const SizedBox(height: 10),
                               // Tool Selector: Cat vs X
                               Expanded(
-                                child: _MeowCard(
-                                  border: Colors.white24,
+                                child: MeowPanel(
                                   child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                                     crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
-                                      _ToolBtn(
-                                        active: _catMode,
-                                        color: AppColors.neonGold,
-                                        label: 'Katze setzen',
-                                        leading: SizedBox(
-                                          width: 28,
-                                          height: 28,
-                                          child: CustomPaint(painter: _MiniCatPainter(skin)),
+                                      Expanded(
+                                        child: MeowToolTile(
+                                          active: _catMode,
+                                          color: MeowColors.honey,
+                                          label: 'Katze',
+                                          painter: MeowCatIconPainter(skin),
+                                          onTap: () {
+                                            widget.sound.playTap();
+                                            setState(() => _catMode = true);
+                                          },
                                         ),
-                                        onTap: () {
-                                          widget.sound.playTap();
-                                          setState(() => _catMode = true);
-                                        },
                                       ),
-                                      const SizedBox(height: 8),
-                                      _ToolBtn(
-                                        active: !_catMode,
-                                        color: AppColors.neonCyan,
-                                        label: 'Kreuz (✕)',
-                                        leading: const Icon(Icons.close_rounded, color: Colors.white, size: 26),
-                                        onTap: () {
-                                          widget.sound.playTap();
-                                          setState(() => _catMode = false);
-                                        },
+                                      const SizedBox(height: 10),
+                                      Expanded(
+                                        child: MeowToolTile(
+                                          active: !_catMode,
+                                          color: MeowColors.sky,
+                                          label: 'Kreuz',
+                                          painter: const MeowCrossIconPainter(),
+                                          onTap: () {
+                                            widget.sound.playTap();
+                                            setState(() => _catMode = false);
+                                          },
+                                        ),
                                       ),
-                                      const SizedBox(height: 6),
+                                      const SizedBox(height: 4),
                                       Row(
                                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
-                                          const Text(
-                                            'Auto-✕',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w800,
+                                          const Flexible(
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                'Pfoten-Hilfe',
+                                                style: TextStyle(
+                                                  color: MeowColors.cream,
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
                                             ),
                                           ),
                                           Transform.scale(
-                                            scale: 0.85,
+                                            scale: 0.8,
+                                            alignment: Alignment.centerRight,
                                             child: Switch(
                                               value: _engine.autoX,
-                                              activeThumbColor: const Color(0xFF42F58D),
+                                              activeThumbColor: Colors.white,
+                                              activeTrackColor: const Color(0xFF49B883),
                                               onChanged: (v) {
                                                 widget.sound.playTap();
                                                 widget.appState.setMeowAutoX(v);
@@ -309,7 +332,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                           child: Center(
                             child: LayoutBuilder(
                               builder: (context, constraints) {
-                                final size = min(constraints.maxWidth, constraints.maxHeight);
+                                final size = min(constraints.maxWidth, constraints.maxHeight) - MeowBoardPainter.frame * 2;
                                 return Stack(
                                   alignment: Alignment.bottomCenter,
                                   children: [
@@ -331,41 +354,55 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                                       child: SizedBox(
                                         width: size,
                                         height: size,
-                                        child: CustomPaint(
-                                          painter: MeowdokuPainter(
-                                            engine: _engine,
-                                            skin: skin,
-                                            time: _time,
-                                            activeHint: _activeHint,
-                                          ),
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            RepaintBoundary(child: CustomPaint(painter: MeowBoardPainter(widget.level))),
+                                            RepaintBoundary(
+                                              child: CustomPaint(
+                                                painter: MeowdokuPainter(
+                                                  engine: _engine,
+                                                  skin: skin,
+                                                  clock: _clock,
+                                                  activeHint: _activeHint,
+                                                  placedAt: _placedAt,
+                                                  wonAt: _wonAt,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),
                                     if (_activeHint != null || conflicts.isNotEmpty)
                                       Positioned(
-                                        bottom: 8,
+                                        top: _messageOnTop(conflicts) ? 8 : null,
+                                        bottom: _messageOnTop(conflicts) ? null : 8,
                                         child: IgnorePointer(
                                           child: Container(
                                             constraints: BoxConstraints(maxWidth: size - 16),
-                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
                                             decoration: BoxDecoration(
-                                              color: const Color(0xEC0B1026),
-                                              borderRadius: BorderRadius.circular(18),
+                                              color: MeowColors.cream,
+                                              borderRadius: BorderRadius.circular(22),
                                               border: Border.all(
                                                 color: (conflicts.isNotEmpty || (_activeHint?.isCorrection ?? false))
-                                                    ? const Color(0xFFFF5E73)
-                                                    : AppColors.neonGold,
-                                                width: 2,
+                                                    ? MeowColors.alert
+                                                    : const Color(0xFFE0A21F),
+                                                width: 3,
                                               ),
+                                              boxShadow: const [
+                                                BoxShadow(color: Color(0x66120820), blurRadius: 10, offset: Offset(0, 4)),
+                                              ],
                                             ),
                                             child: Text(
                                               _activeHint?.message ?? _conflictLabel(conflicts.first.reason),
                                               textAlign: TextAlign.center,
                                               style: TextStyle(
                                                 color: (conflicts.isNotEmpty || (_activeHint?.isCorrection ?? false))
-                                                    ? const Color(0xFFFF92A1)
-                                                    : AppColors.neonGold,
-                                                fontSize: 12,
+                                                    ? const Color(0xFFB71F43)
+                                                    : MeowColors.ink,
+                                                fontSize: 15,
                                                 fontWeight: FontWeight.w800,
                                               ),
                                             ),
@@ -385,10 +422,10 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _MeowActionBtn(
+                              MeowButton(
                                 icon: Icons.lightbulb_rounded,
                                 label: 'Tipp',
-                                color: AppColors.neonGold,
+                                color: MeowColors.honey,
                                 onTap: () {
                                   if (_showWin) return;
                                   final h = _engine.getHint();
@@ -397,10 +434,10 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                                 },
                               ),
                               const SizedBox(height: 8),
-                              _MeowActionBtn(
+                              MeowButton(
                                 icon: Icons.undo_rounded,
                                 label: 'Zurück',
-                                color: AppColors.neonCyan,
+                                color: MeowColors.sky,
                                 enabled: _engine.canUndo,
                                 onTap: () {
                                   if (_engine.undo()) {
@@ -410,24 +447,46 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                                 },
                               ),
                               const SizedBox(height: 8),
-                              _MeowActionBtn(
+                              MeowButton(
                                 icon: Icons.help_outline_rounded,
                                 label: 'Regeln',
-                                color: AppColors.neonPurple,
+                                color: MeowColors.lilac,
                                 onTap: _showRulesDialog,
                               ),
-                              const Spacer(),
-                              _MeowActionBtn(
+                              Expanded(
+                                child: LayoutBuilder(
+                                  builder: (context, box) {
+                                    if (box.maxHeight < 170) return const SizedBox.shrink();
+                                    return Center(
+                                      child: RepaintBoundary(
+                                        child: SizedBox(
+                                          width: box.maxWidth,
+                                          height: min(box.maxHeight - 28, 250),
+                                          child: CustomPaint(
+                                            painter: MeowWindowPainter(
+                                              skin: skin,
+                                              clock: _clock,
+                                              worried: conflicts.isNotEmpty,
+                                              happy: _engine.won,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              MeowButton(
                                 icon: Icons.refresh_rounded,
                                 label: 'Neu starten',
-                                color: const Color(0xFF42F58D),
+                                color: MeowColors.mint,
                                 onTap: _restart,
                               ),
                               const SizedBox(height: 8),
-                              _MeowActionBtn(
+                              MeowButton(
                                 icon: Icons.map_rounded,
                                 label: 'Level-Karte',
-                                color: Colors.white70,
+                                color: MeowColors.cream,
                                 onTap: () {
                                   widget.sound.playTap();
                                   Navigator.of(context).pop();
@@ -449,6 +508,13 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
     );
   }
 
+  /// Keeps the speech bubble away from the cells it talks about.
+  bool _messageOnTop(List<MeowConflict> conflicts) {
+    final hint = _activeHint;
+    final rows = hint != null ? [hint.target.r] : [conflicts.first.a.r, conflicts.first.b.r];
+    return rows.contains(_engine.size - 1) && !rows.contains(0);
+  }
+
   String _conflictLabel(ConflictReason r) {
     switch (r) {
       case ConflictReason.sameRow:
@@ -465,228 +531,131 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
   Widget _buildWinOverlay(BuildContext context, MeowSkinId skin) {
     final nextNum = widget.level.number + 1;
     final hasNext = !widget.level.isRandom && nextNum <= MeowdokuLevels.all.length;
-    return Material(
-      color: const Color(0xC8092324),
-      child: Center(
-        child: Container(
-          width: 440,
-          padding: const EdgeInsets.all(26),
-          decoration: BoxDecoration(
-            color: AppColors.cardDark,
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: AppColors.neonGold, width: 3),
+    // Let the cats celebrate for a moment before the card covers the board.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 1900),
+      builder: (context, t, child) {
+        final v = const Interval(0.72, 1).transform(t);
+        return IgnorePointer(
+          ignoring: v < 0.5,
+          child: Opacity(
+            opacity: v,
+            child: Transform.scale(scale: 0.85 + 0.15 * Curves.easeOutBack.transform(v), child: child),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 68,
-                height: 68,
-                child: CustomPaint(painter: _MiniCatPainter(skin, happy: true)),
+        );
+      },
+      child: SafeArea(
+        minimum: const EdgeInsets.all(8),
+        // Shrinks the card on small phones
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Container(
+              width: 440,
+              padding: const EdgeInsets.fromLTRB(26, 18, 26, 24),
+              decoration: BoxDecoration(
+                color: MeowColors.plum,
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(color: MeowColors.honey, width: 4),
+                boxShadow: const [BoxShadow(color: Color(0xB3120820), blurRadius: 40, spreadRadius: 12)],
               ),
-              const SizedBox(height: 6),
-              const Text(
-                'MIAU! GELÖST!',
-                style: TextStyle(color: AppColors.neonGold, fontSize: 32, fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(3, (i) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    child: Icon(
-                      Icons.star_rounded,
-                      size: 50,
-                      color: i < _earnedStars ? AppColors.neonGold : Colors.white12,
-                    ),
-                  );
-                }),
-              ),
-              if (_newlyGainedStars > 0) ...[
-                const SizedBox(height: 6),
-                Text(
-                  '+$_newlyGainedStars ★ gesammelt!',
-                  style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
-                ),
-              ],
-              const SizedBox(height: 20),
-              Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Colors.white38, width: 2),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  SizedBox(
+                    width: 96,
+                    height: 96,
+                    child: CustomPaint(painter: MeowCatIconPainter(skin, happy: true, body: true)),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Miau! Gelöst!',
+                    style: TextStyle(color: MeowColors.honey, fontSize: 32, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(3, (i) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        child: Icon(
+                          Icons.star_rounded,
+                          size: 50,
+                          color: i < _earnedStars ? MeowColors.honey : Colors.white12,
+                        ),
+                      );
+                    }),
+                  ),
+                  if (_newlyGainedStars > 0) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      '+$_newlyGainedStars ★ gesammelt!',
+                      style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Colors.white38, width: 2),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          ),
+                          onPressed: widget.level.isRandom
+                              ? () {
+                                  widget.sound.playMeowHappy();
+                                  Navigator.of(context).pushReplacement(
+                                    MaterialPageRoute(
+                                      builder: (_) => MeowdokuGameScreen(
+                                        appState: widget.appState,
+                                        sound: widget.sound,
+                                        level: MeowdokuLevels.randomLevel(widget.level.size),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              : _restart,
+                          child: Text(
+                            widget.level.isRandom ? 'Neues Rätsel' : 'Nochmal',
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                          ),
+                        ),
                       ),
-                      onPressed: widget.level.isRandom
-                          ? () {
+                      if (hasNext) ...[
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: MeowColors.mint,
+                              foregroundColor: MeowColors.ink,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            ),
+                            onPressed: () {
                               widget.sound.playMeowHappy();
                               Navigator.of(context).pushReplacement(
                                 MaterialPageRoute(
                                   builder: (_) => MeowdokuGameScreen(
                                     appState: widget.appState,
                                     sound: widget.sound,
-                                    level: MeowdokuLevels.randomLevel(widget.level.size),
+                                    level: MeowdokuLevels.all[nextNum - 1],
                                   ),
                                 ),
                               );
-                            }
-                          : _restart,
-                      child: Text(
-                        widget.level.isRandom ? 'Neues Rätsel' : 'Nochmal',
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ),
-                  if (hasNext) ...[
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1ED796),
-                          foregroundColor: AppColors.bgDeep,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            },
+                            child: const Text('Nächstes!', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                          ),
                         ),
-                        onPressed: () {
-                          widget.sound.playMeowHappy();
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute(
-                              builder: (_) => MeowdokuGameScreen(
-                                appState: widget.appState,
-                                sound: widget.sound,
-                                level: MeowdokuLevels.all[nextNum - 1],
-                              ),
-                            ),
-                          );
-                        },
-                        child: const Text('Nächstes!', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
-                      ),
-                    ),
-                  ],
+                      ],
+                    ],
+                  ),
                 ],
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MeowCard extends StatelessWidget {
-  final Color border;
-  final Widget child;
-  const _MeowCard({required this.border, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.34),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: border, width: 2),
-      ),
-      child: child,
-    );
-  }
-}
-
-class _ToolBtn extends StatelessWidget {
-  final bool active;
-  final Color color;
-  final String label;
-  final Widget leading;
-  final VoidCallback onTap;
-
-  const _ToolBtn({
-    required this.active,
-    required this.color,
-    required this.label,
-    required this.leading,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: active ? color.withValues(alpha: 0.28) : Colors.white.withValues(alpha: 0.06),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: active ? color : Colors.white24, width: active ? 2.5 : 1.4),
-          ),
-          child: Row(
-            children: [
-              leading,
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: active ? Colors.white : Colors.white70,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MeowActionBtn extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  const _MeowActionBtn({
-    required this.icon,
-    required this.label,
-    required this.color,
-    this.enabled = true,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = enabled ? color : Colors.white24;
-    return Material(
-      color: Colors.black.withValues(alpha: 0.34),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: c.withValues(alpha: 0.65), width: 1.8),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: c, size: 20),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(color: c, fontSize: 14, fontWeight: FontWeight.w800),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -722,25 +691,4 @@ class _RuleRow extends StatelessWidget {
       ),
     );
   }
-}
-
-class _MiniCatPainter extends CustomPainter {
-  final MeowSkinId skin;
-  final bool happy;
-  _MiniCatPainter(this.skin, {this.happy = false});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    drawMeowCat(
-      canvas,
-      center: Offset(size.width / 2, size.height / 2),
-      radius: size.width * 0.45,
-      skin: skin,
-      happy: happy,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _MiniCatPainter oldDelegate) =>
-      oldDelegate.skin != skin || oldDelegate.happy != happy;
 }

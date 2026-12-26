@@ -4,6 +4,8 @@ import '../../../core/app_theme.dart';
 import '../../../core/sound_service.dart';
 import '../logic/meowdoku_generator.dart';
 import '../models/meowdoku_types.dart';
+import '../rendering/meowdoku_painter.dart';
+import 'meow_widgets.dart';
 import 'meowdoku_game_screen.dart';
 
 class MeowdokuLevelMapScreen extends StatelessWidget {
@@ -22,15 +24,9 @@ class MeowdokuLevelMapScreen extends StatelessWidget {
         final levels = MeowdokuLevels.all;
 
         return Scaffold(
-          backgroundColor: const Color(0xFF0A2422),
-          body: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF092324), Color(0xFF0D3A37), Color(0xFF14354F)],
-              ),
-            ),
+          backgroundColor: MeowColors.night,
+          body: CustomPaint(
+            painter: const MeowBackdropPainter(),
             child: SafeArea(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
@@ -59,7 +55,7 @@ class MeowdokuLevelMapScreen extends StatelessWidget {
                           children: [
                             const Text(
                               'Meowdoku',
-                              style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900),
+                              style: TextStyle(color: MeowColors.cream, fontSize: 26, fontWeight: FontWeight.w900),
                             ),
                             Text(
                               'Katze: ${skin.label} · ${appState.totalMeowStars}/90 Sterne',
@@ -72,14 +68,14 @@ class MeowdokuLevelMapScreen extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.28),
+                            color: MeowColors.plum.withValues(alpha: 0.94),
                             borderRadius: BorderRadius.circular(22),
-                            border: Border.all(color: Colors.white24),
+                            border: Border.all(color: MeowColors.plumLight, width: 2),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.shuffle_rounded, color: AppColors.neonGold, size: 18),
+                              const Icon(Icons.shuffle_rounded, color: MeowColors.honey, size: 20),
                               const SizedBox(width: 6),
                               const Text(
                                 'Zufall:',
@@ -105,17 +101,14 @@ class MeowdokuLevelMapScreen extends StatelessWidget {
                                       );
                                     },
                                     child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF1ED796).withValues(alpha: 0.25),
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(color: const Color(0xFF1ED796), width: 1.2),
-                                      ),
+                                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                                      margin: const EdgeInsets.only(bottom: 4),
+                                      decoration: meowPlush(_sizeColor(sz), radius: 12),
                                       child: Text(
                                         '$sz×$sz',
                                         style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12,
+                                          color: MeowColors.ink,
+                                          fontSize: 13,
                                           fontWeight: FontWeight.w900,
                                         ),
                                       ),
@@ -145,6 +138,7 @@ class MeowdokuLevelMapScreen extends StatelessWidget {
                             level: lvl,
                             stars: prog.stars,
                             unlocked: unlocked,
+                            catSkin: lvl.number == highest && prog.stars == 0 ? skin : null,
                             onTap: unlocked
                                 ? () {
                                     sound.playTap();
@@ -174,85 +168,115 @@ class MeowdokuLevelMapScreen extends StatelessWidget {
   }
 }
 
+Color _sizeColor(int size) => switch (size) {
+      4 => MeowColors.mint,
+      5 => MeowColors.sky,
+      6 => MeowColors.honey,
+      _ => MeowColors.rose,
+    };
+
 class _MeowLevelTile extends StatelessWidget {
   final MeowLevel level;
   final int stars;
   final bool unlocked;
+
+  /// Set on the next level to play: the player's cat waits there.
+  final MeowSkinId? catSkin;
   final VoidCallback onTap;
 
   const _MeowLevelTile({
     required this.level,
     required this.stars,
     required this.unlocked,
+    required this.catSkin,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final badgeColor = switch (level.size) {
-      4 => const Color(0xFF42F58D),
-      5 => const Color(0xFF2CF5FF),
-      6 => const Color(0xFFFFD147),
-      _ => const Color(0xFFFF5E9C),
-    };
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            color: unlocked
-                ? Colors.white.withValues(alpha: stars > 0 ? 0.16 : 0.1)
-                : Colors.black.withValues(alpha: 0.25),
-            border: Border.all(
-              color: unlocked ? badgeColor.withValues(alpha: stars > 0 ? 1.0 : 0.65) : Colors.white12,
-              width: unlocked ? 2.2 : 1.4,
+    final color = _sizeColor(level.size);
+    final cat = catSkin;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: DecoratedBox(
+        decoration: unlocked
+            ? meowPlush(color, radius: 22)
+            : BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                color: MeowColors.plum.withValues(alpha: 0.9),
+              ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(22),
+            child: CustomPaint(
+              painter: MeowStitchPainter(Colors.white.withValues(alpha: unlocked ? 0.75 : 0.12)),
+              child: unlocked ? _unlocked(cat) : _locked(),
             ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (unlocked) ...[
-                Text(
-                  '${level.number}',
-                  style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900, height: 1.05),
-                ),
-                const SizedBox(height: 2),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: badgeColor.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '${level.size}×${level.size}',
-                    style: TextStyle(color: badgeColor, fontSize: 10, fontWeight: FontWeight.w900),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(3, (i) {
-                    return Icon(
-                      Icons.star_rounded,
-                      size: 16,
-                      color: i < stars ? AppColors.neonGold : Colors.white24,
-                    );
-                  }),
-                ),
-              ] else ...[
-                const Icon(Icons.lock_rounded, color: Colors.white30, size: 24),
-                Text(
-                  '${level.number} · ${level.size}×${level.size}',
-                  style: const TextStyle(color: Colors.white30, fontSize: 11, fontWeight: FontWeight.w700),
-                ),
-              ],
-            ],
           ),
         ),
       ),
     );
   }
+
+  Widget _locked() => Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.lock_rounded, color: Colors.white38, size: 24),
+              Text(
+                '${level.number} · ${level.size}×${level.size}',
+                style: const TextStyle(color: Colors.white54, fontSize: 13, fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _unlocked(MeowSkinId? cat) => Padding(
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (cat != null)
+              Expanded(
+                child: SizedBox.expand(child: CustomPaint(painter: MeowCatIconPainter(cat, body: true))),
+              ),
+            if (cat != null) const SizedBox(width: 10),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${level.number}',
+                      style: const TextStyle(color: MeowColors.ink, fontSize: 34, fontWeight: FontWeight.w900, height: 1.05),
+                    ),
+                    Text(
+                      '${level.size}×${level.size}',
+                      style: const TextStyle(color: MeowColors.ink, fontSize: 13, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: List.generate(3, (i) {
+                        return Icon(
+                          Icons.star_rounded,
+                          size: 22,
+                          color: i < stars ? Colors.white : MeowColors.ink.withValues(alpha: 0.22),
+                          shadows: i < stars ? const [Shadow(color: Color(0x8033203F), offset: Offset(0, 1.5))] : null,
+                        );
+                      }),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
 }

@@ -14,6 +14,7 @@ import '../games/block_blast/ui/block_blast_level_map.dart';
 import '../games/candy_pop/models/candy_types.dart';
 import '../games/candy_pop/rendering/candy_painter.dart';
 import '../games/candy_pop/ui/candy_level_map.dart';
+import '../games/meowdoku/models/meowdoku_types.dart';
 import '../games/meowdoku/rendering/meowdoku_painter.dart';
 import '../games/meowdoku/ui/meowdoku_level_map.dart';
 import '../games/neon_breaker/ui/breaker_level_map.dart';
@@ -711,64 +712,42 @@ class _MeowPreview extends StatelessWidget {
 }
 
 class _MeowPreviewPainter extends CustomPainter {
+  static const _level = MeowLevel(
+    number: 0,
+    size: 3,
+    title: '',
+    regions: [
+      [0, 1, 1],
+      [0, 0, 1],
+      [2, 2, 2],
+    ],
+    solution: [0, 2, 1],
+  );
+
   @override
   void paint(Canvas canvas, Size size) {
-    final s = min(size.width, size.height) * 0.88;
-    final left = (size.width - s) / 2;
-    final top = (size.height - s) / 2;
-    final cell = s / 2;
-    final colors = [
-      const Color(0xFFFFA5B8),
-      const Color(0xFF7FD7FF),
-      const Color(0xFFFFE57F),
-      const Color(0xFFCFA6FF),
-    ];
-    final boardRRect = RRect.fromRectAndRadius(Rect.fromLTWH(left, top, s, s), const Radius.circular(14));
+    final side = min(size.width, size.height) - 8;
+    final cell = side / 3;
     canvas.save();
-    canvas.clipRRect(boardRRect);
-    for (var r = 0; r < 2; r++) {
-      for (var c = 0; c < 2; c++) {
-        canvas.drawRect(
-          Rect.fromLTWH(left + c * cell, top + r * cell, cell, cell),
-          Paint()..color = colors[r * 2 + c],
-        );
-      }
+    canvas.translate((size.width - side) / 2, (size.height - side) / 2);
+    const MeowBoardPainter(_level).paint(canvas, Size.square(side));
+    for (final (r, c) in const [(0, 1), (1, 0), (2, 2)]) {
+      drawMeowPaw(canvas, Offset((c + 0.5) * cell, (r + 0.5) * cell), cell * 0.18, MeowColors.ink.withValues(alpha: 0.32));
     }
-    final line = Paint()
-      ..color = const Color(0xFF181E3A)
-      ..strokeWidth = 3;
-    canvas.drawLine(Offset(left + cell, top), Offset(left + cell, top + s), line);
-    canvas.drawLine(Offset(left, top + cell), Offset(left + s, top + cell), line);
-    // Cute cat in top-left
-    drawMeowCat(
-      canvas,
-      center: Offset(left + cell * 0.5, top + cell * 0.5),
-      radius: cell * 0.4,
-      skin: MeowSkinId.calico,
-      happy: true,
-    );
-    // X marks in other 3 cells
-    final xp = Paint()
-      ..color = const Color(0xFF1D2342).withValues(alpha: 0.72)
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round;
-    for (final pt in [
-      Offset(left + cell * 1.5, top + cell * 0.5),
-      Offset(left + cell * 0.5, top + cell * 1.5),
-      Offset(left + cell * 1.5, top + cell * 1.5),
+    for (final (r, c, skin) in const [
+      (0, 0, MeowSkinId.calico),
+      (1, 2, MeowSkinId.tiger),
+      (2, 1, MeowSkinId.spaceCat),
     ]) {
-      final h = cell * 0.16;
-      canvas.drawLine(pt + Offset(-h, -h), pt + Offset(h, h), xp);
-      canvas.drawLine(pt + Offset(h, -h), pt + Offset(-h, h), xp);
+      drawMeowCat(
+        canvas,
+        center: Offset((c + 0.5) * cell, (r + 0.47) * cell),
+        radius: cell * 0.46,
+        skin: skin,
+        body: true,
+      );
     }
     canvas.restore();
-    canvas.drawRRect(
-      boardRRect,
-      Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3,
-    );
   }
 
   @override
