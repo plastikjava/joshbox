@@ -38,7 +38,13 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
   final Map<MeowPos, double> _placedAt = {};
   double _wonAt = 0;
 
-  bool _catMode = true; // true = tap places Cat, false = tap/swipe places X
+  /// Two taps on the same cell within this many seconds count as a double tap.
+  static const double _doubleTapSeconds = 0.4;
+
+  bool _catMode = false; // true = tap places Cat, false = tap/swipe places X, double tap a Cat
+  MeowPos? _lastTapCell;
+  double _lastTapAt = 0;
+  bool _lastTapChangedCross = false;
   MeowHint? _activeHint;
   bool _showWin = false;
   int _earnedStars = 0;
@@ -76,7 +82,19 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
   void _onCellTap(MeowPos pos) {
     if (_showWin) return;
     _activeHint = null;
-    if (_catMode) {
+
+    // Handled by hand, because onDoubleTap would delay every single tap.
+    final isDoubleTap = _lastTapCell == pos && _clock.value - _lastTapAt <= _doubleTapSeconds;
+    _lastTapCell = isDoubleTap ? null : pos;
+    _lastTapAt = _clock.value;
+    if (isDoubleTap) {
+      // With the cat tool the first tap already did the job.
+      if (_catMode) return;
+      // Take back the cross of the first tap, so that "Zurück" sees one single move.
+      if (_lastTapChangedCross) _engine.undo();
+    }
+
+    if (_catMode || isDoubleTap) {
       final hadCat = _engine.grid[pos.r][pos.c] == CellMark.cat;
       final conflict = _engine.toggleCat(pos.r, pos.c);
       if (!hadCat) _placedAt[pos] = _clock.value;
@@ -90,6 +108,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
         widget.sound.playTap();
       }
     } else {
+      _lastTapChangedCross = _engine.grid[pos.r][pos.c] != CellMark.cat;
       _engine.toggleCross(pos.r, pos.c);
       widget.sound.playTap();
       widget.sound.hapticLight();
@@ -101,6 +120,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
   void _onCellDrag(MeowPos pos) {
     if (_showWin || _catMode || _lastSwipedCell == pos) return;
     _lastSwipedCell = pos;
+    _lastTapCell = null;
     _activeHint = null;
     _engine.paintCross(pos.r, pos.c);
     widget.sound.playTap();
@@ -136,7 +156,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(22),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -150,6 +170,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                 const _RuleRow(Icons.swap_vert_rounded, MeowColors.honey, 'In jeder Spalte genau 1 Katze'),
                 const _RuleRow(Icons.palette_rounded, MeowColors.lilac, 'In jeder Farbe genau 1 Katze'),
                 const _RuleRow(Icons.block_rounded, MeowColors.rose, 'Katzen dürfen sich nicht berühren\n(auch nicht diagonal!)'),
+                const _RuleRow(Icons.touch_app_rounded, MeowColors.mint, 'Tippen = Kreuz\nDoppelt tippen = Katze'),
                 const SizedBox(height: 16),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
@@ -174,6 +195,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
     setState(() {
       _engine.reset();
       _placedAt.clear();
+      _lastTapCell = null;
       _activeHint = null;
       _showWin = false;
     });
@@ -440,6 +462,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                                 color: MeowColors.sky,
                                 enabled: _engine.canUndo,
                                 onTap: () {
+                                  _lastTapCell = null;
                                   if (_engine.undo()) {
                                     widget.sound.playTap();
                                     setState(() => _activeHint = null);
