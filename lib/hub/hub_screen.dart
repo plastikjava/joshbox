@@ -105,6 +105,8 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
+    // Rebuilds when a game or dialog above the hub is opened or closed.
+    final hubVisible = ModalRoute.isCurrentOf(context) ?? true;
     return ListenableBuilder(
       listenable: Listenable.merge([widget.appState, widget.updater]),
       builder: (context, _) {
@@ -112,12 +114,13 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
         final patchReady = widget.updater.patchReadyToRestart;
         final hasUpdate = widget.updater.availableUpdate != null;
 
-        if (widget.updater.shouldAutoPromptRestart) {
-          widget.updater.markRestartPromptShown();
+        // Never interrupt a running game: wait until the player is back in the hub.
+        if (hubVisible && !s.timerExpired && widget.updater.shouldAutoPromptRestart) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
+            if (!mounted || !widget.updater.shouldAutoPromptRestart) return;
+            if (!(ModalRoute.of(this.context)?.isCurrent ?? true)) return;
             widget.sound.playPowerUp();
-            showRestartToApplyUpdateDialog(context, widget.updater, widget.sound);
+            showRestartToApplyUpdateDialog(this.context, widget.updater, widget.sound);
           });
         }
         return Scaffold(

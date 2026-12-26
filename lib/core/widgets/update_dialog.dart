@@ -8,6 +8,7 @@ Future<void> showRestartToApplyUpdateDialog(
   UpdateService updater,
   SoundService sound,
 ) async {
+  updater.markRestartPromptShown();
   await showDialog<void>(
     context: context,
     barrierDismissible: true,

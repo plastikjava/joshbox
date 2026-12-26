@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../core/app_theme.dart';
 import '../logic/breaker_engine.dart';
@@ -7,13 +8,20 @@ import '../models/breaker_types.dart';
 class BreakerPainter extends CustomPainter {
   final BreakerEngine engine;
   final BreakerSkinId skin;
-  final double time;
+  final ValueListenable<double> clock;
 
+  /// Repaints on every [clock] tick without rebuilding any widgets.
   BreakerPainter({
     required this.engine,
     required this.skin,
-    required this.time,
-  });
+    required this.clock,
+  }) : super(repaint: clock);
+
+  double get time => clock.value;
+
+  // Text layout and gradients are expensive, so they are built once and reused.
+  static final Map<(String, int, double), TextPainter> _labelCache = {};
+  static final Map<(int, bool, double, double), Shader> _brickShaderCache = {};
 
   static const _brickColors = [
     Color(0xFFFF3D8B),
@@ -177,7 +185,10 @@ class BreakerPainter extends CustomPainter {
     // 5. Bricks
     for (final br in engine.bricks) {
       if (!br.alive) continue;
+      canvas.save();
+      canvas.translate(br.x, br.y);
       _drawBrick(canvas, br);
+      canvas.restore();
     }
 
     // 6. Boss Robot
@@ -309,8 +320,22 @@ class BreakerPainter extends CustomPainter {
     canvas.restore();
   }
 
+  static Shader _brickShader(Color base, bool mystery, Rect rect) =>
+      _brickShaderCache[(base.toARGB32(), mystery, rect.width, rect.height)] ??= LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: mystery
+            ? [const Color(0xFFFFF176), const Color(0xFFFFB300), const Color(0xFFFF4081)]
+            : [
+                Color.lerp(base, Colors.white, 0.38)!,
+                base,
+                Color.lerp(base, const Color(0xFF0A0D24), 0.42)!,
+              ],
+      ).createShader(rect);
+
+  /// Draws [br] with its top left corner at the canvas origin.
   void _drawBrick(Canvas canvas, BreakerBrick br) {
-    final rect = Rect.fromLTWH(br.x, br.y, br.w, br.h);
+    final rect = Rect.fromLTWH(0, 0, br.w, br.h);
     final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(8));
 
     Color base;
@@ -350,18 +375,7 @@ class BreakerPainter extends CustomPainter {
     // Main beveled body
     canvas.drawRRect(
       rrect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: br.type == BrickType.mystery
-              ? [const Color(0xFFFFF176), const Color(0xFFFFB300), const Color(0xFFFF4081)]
-              : [
-                  Color.lerp(base, Colors.white, 0.38)!,
-                  base,
-                  Color.lerp(base, const Color(0xFF0A0D24), 0.42)!,
-                ],
-        ).createShader(rect),
+      Paint()..shader = _brickShader(base, br.type == BrickType.mystery, rect),
     );
 
     // Inner glass neon tube accent
@@ -445,7 +459,8 @@ class BreakerPainter extends CustomPainter {
 
     // Icons / Labels
     if (br.type == BrickType.tnt) {
-      final pulse = 0.82 + 0.18 * sin(time * 10 + br.id);
+      // Few discrete steps keep the number of cached labels small.
+      final pulse = 0.82 + 0.18 * (sin(time * 10 + br.id) * 4).round() / 4;
       _drawBrickLabel(canvas, rect.center, 'TNT', Colors.white.withValues(alpha: pulse), 13.5);
     } else if (br.type == BrickType.mystery) {
       _drawBrickLabel(canvas, rect.center, '?', const Color(0xFF1A1038), 19);
@@ -466,7 +481,7 @@ class BreakerPainter extends CustomPainter {
   }
 
   void _drawBrickLabel(Canvas canvas, Offset center, String text, Color color, double size) {
-    final tp = TextPainter(
+    final tp = _labelCache[(text, color.toARGB32(), size)] ??= TextPainter(
       text: TextSpan(
         text: text,
         style: TextStyle(

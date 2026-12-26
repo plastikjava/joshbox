@@ -18,7 +18,7 @@ Future<void> main() async {
   await appState.init();
 
   final soundService = SoundService(appState);
-  await soundService.init();
+  unawaited(soundService.init());
 
   final updateService = UpdateService();
   unawaited(updateService.init());

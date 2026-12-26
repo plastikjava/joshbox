@@ -1,0 +1,76 @@
+import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:joshbox/core/app_state.dart';
+import 'package:joshbox/core/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _key = 'joshbox_save_v1';
+
+Future<AppState> _start() async {
+  final state = AppState();
+  await state.init();
+  addTearDown(state.dispose);
+  return state;
+}
+
+void main() {
+  test('progress, skins and settings survive an app restart', () async {
+    SharedPreferences.setMockInitialValues({});
+    final a = await _start();
+    a.recordCandyResult(1, 3, 500);
+    a.recordBreakerResult(2, 2, 400);
+    a.recordMeowResult(3, 3, 300);
+    a.recordBlockAdventureResult(4, 1, 200);
+    a.recordCandyEndlessScore(1234);
+    a.recordBlockClassicScore(4321);
+    expect(a.buyOrSelectAvatar(AvatarId.robot), isTrue);
+    a.setSoundEnabled(false);
+    a.setMeowAutoX(false);
+    a.setBreakerDifficulty(BreakerDifficulty.turbo);
+
+    final b = await _start();
+    expect(b.totalEarnedStars, 9);
+    expect(b.availableStars, 3);
+    expect(b.candyLevelProgress(1).highScore, 500);
+    expect(b.candyEndlessHighScore, 1234);
+    expect(b.blockClassicHighScore, 4321);
+    expect(b.selectedAvatar, AvatarId.robot);
+    expect(b.unlockedAvatars, contains('robot'));
+    expect(b.soundEnabled, isFalse);
+    expect(b.meowAutoX, isFalse);
+    expect(b.breakerDifficulty, BreakerDifficulty.turbo);
+  });
+
+  test('damaged fields do not wipe the rest of the save', () async {
+    SharedPreferences.setMockInitialValues({
+      _key: jsonEncode({
+        'spentStars': 'x',
+        'avatar': 7,
+        'unlockedAvatars': ['robot', 5],
+        'playTimer': 'x',
+        'breakerProgress': 'x',
+        'candyProgress': {
+          '1': {'s': 3, 'h': 100},
+          '2': {'s': 'x', 'h': 50},
+          '3': {'s': 3, 'h': 100},
+        },
+      }),
+    });
+    final a = await _start();
+    expect(a.totalCandyStars, 6);
+    expect(a.unlockedAvatars, contains('robot'));
+
+    a.setSoundEnabled(false); // saves again
+    expect((await _start()).totalCandyStars, 6);
+  });
+
+  test('unreadable save is restored from the backup', () async {
+    SharedPreferences.setMockInitialValues({});
+    (await _start()).recordCandyResult(1, 3, 500);
+    await _start(); // a good start creates the backup
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_key, '{"candyProgress":{"1":');
+    expect((await _start()).totalCandyStars, 3);
+  });
+}

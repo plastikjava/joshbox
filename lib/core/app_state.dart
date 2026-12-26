@@ -13,13 +13,41 @@ class LevelProgress {
   Map<String, dynamic> toJson() => {'s': stars, 'h': highScore};
 
   factory LevelProgress.fromJson(Map<String, dynamic> json) => LevelProgress(
-        stars: (json['s'] as num?)?.toInt().clamp(0, 3) ?? 0,
-        highScore: (json['h'] as num?)?.toInt() ?? 0,
+        stars: _readInt(json, 's').clamp(0, 3),
+        highScore: _readInt(json, 'h'),
       );
+}
+
+// Tolerant readers: a damaged field falls back to its default instead of
+// making the whole save unreadable.
+T _read<T>(Map<String, dynamic> data, String key, T fallback) {
+  final v = data[key];
+  return v is T ? v : fallback;
+}
+
+int _readInt(Map<String, dynamic> data, String key) {
+  final v = data[key];
+  return v is num && v.isFinite ? v.toInt() : 0;
+}
+
+Iterable<String> _readStrings(Map<String, dynamic> data, String key) =>
+    _read<List<dynamic>>(data, key, const []).whereType<String>();
+
+Map<String, dynamic>? _decodeSave(String? raw) {
+  if (raw == null || raw.isEmpty) return null;
+  try {
+    final data = jsonDecode(raw);
+    return data is Map<String, dynamic> ? data : null;
+  } on FormatException {
+    return null;
+  }
 }
 
 class AppState extends ChangeNotifier {
   static const _storageKey = 'joshbox_save_v1';
+
+  /// Copy of the last save that could be read at app start.
+  static const _backupKey = 'joshbox_save_v1_backup';
 
   SharedPreferences? _prefs;
   Timer? _sessionTimer;
@@ -150,76 +178,54 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     final raw = _prefs?.getString(_storageKey);
-    if (raw != null && raw.isNotEmpty) {
-      try {
-        final data = jsonDecode(raw) as Map<String, dynamic>;
-        _spentStars = (data['spentStars'] as num?)?.toInt() ?? 0;
-        _selectedAvatar = AvatarId.fromId(data['avatar'] as String? ?? 'astronaut');
-        _unlockedAvatars.addAll(((data['unlockedAvatars'] as List?) ?? const []).cast<String>());
-
-        _selectedCandyTheme = CandyThemeId.fromId(data['candyTheme'] as String? ?? 'sweets');
-        _unlockedCandyThemes.addAll(((data['unlockedCandyThemes'] as List?) ?? const []).cast<String>());
-        _candyEndlessHighScore = (data['candyEndlessHigh'] as num?)?.toInt() ?? 0;
-
-        _selectedBreakerSkin = BreakerSkinId.fromId(data['breakerSkin'] as String? ?? 'neonCyan');
-        _unlockedBreakerSkins.addAll(((data['unlockedBreakerSkins'] as List?) ?? const []).cast<String>());
-        _breakerDifficulty = BreakerDifficulty.fromId(data['breakerDiff'] as String? ?? 'easy');
-
-        _allLevelsUnlocked = data['allUnlocked'] as bool? ?? false;
-        _soundEnabled = data['sound'] as bool? ?? true;
-        _hapticsEnabled = data['haptics'] as bool? ?? true;
-        _playTimerMinutes = (data['playTimer'] as num?)?.toInt() ?? 0;
-
-        final cp = data['candyProgress'] as Map<String, dynamic>?;
-        if (cp != null) {
-          cp.forEach((k, v) {
-            final lvl = int.tryParse(k);
-            if (lvl != null && v is Map<String, dynamic>) {
-              _candyProgress[lvl] = LevelProgress.fromJson(v);
-            }
-          });
-        }
-
-        final bp = data['breakerProgress'] as Map<String, dynamic>?;
-        if (bp != null) {
-          bp.forEach((k, v) {
-            final lvl = int.tryParse(k);
-            if (lvl != null && v is Map<String, dynamic>) {
-              _breakerProgress[lvl] = LevelProgress.fromJson(v);
-            }
-          });
-        }
-
-        _selectedMeowSkin = MeowSkinId.fromId(data['meowSkin'] as String? ?? 'calico');
-        _unlockedMeowSkins.addAll(((data['unlockedMeowSkins'] as List?) ?? const []).cast<String>());
-        _meowAutoX = data['meowAutoX'] as bool? ?? true;
-        final mp = data['meowProgress'] as Map<String, dynamic>?;
-        if (mp != null) {
-          mp.forEach((k, v) {
-            final lvl = int.tryParse(k);
-            if (lvl != null && v is Map<String, dynamic>) {
-              _meowProgress[lvl] = LevelProgress.fromJson(v);
-            }
-          });
-        }
-
-        _selectedBlockSkin = BlockSkinId.fromId(data['blockSkin'] as String? ?? 'neonCube');
-        _unlockedBlockSkins.addAll(((data['unlockedBlockSkins'] as List?) ?? const []).cast<String>());
-        _blockClassicHighScore = (data['blockClassicHigh'] as num?)?.toInt() ?? 0;
-        final blp = data['blockProgress'] as Map<String, dynamic>?;
-        if (blp != null) {
-          blp.forEach((k, v) {
-            final lvl = int.tryParse(k);
-            if (lvl != null && v is Map<String, dynamic>) {
-              _blockProgress[lvl] = LevelProgress.fromJson(v);
-            }
-          });
-        }
-      } catch (_) {
-        // Corrupt save falls back safely to defaults.
-      }
+    var data = _decodeSave(raw);
+    if (data != null) {
+      await _prefs?.setString(_backupKey, raw!);
+    } else {
+      data = _decodeSave(_prefs?.getString(_backupKey));
     }
+    if (data != null) _load(data);
     _startSessionTimer();
+  }
+
+  void _load(Map<String, dynamic> data) {
+    _spentStars = _readInt(data, 'spentStars');
+    _selectedAvatar = AvatarId.fromId(_read(data, 'avatar', 'astronaut'));
+    _unlockedAvatars.addAll(_readStrings(data, 'unlockedAvatars'));
+
+    _selectedCandyTheme = CandyThemeId.fromId(_read(data, 'candyTheme', 'sweets'));
+    _unlockedCandyThemes.addAll(_readStrings(data, 'unlockedCandyThemes'));
+    _candyEndlessHighScore = _readInt(data, 'candyEndlessHigh');
+    _loadProgress(data, 'candyProgress', _candyProgress);
+
+    _selectedBreakerSkin = BreakerSkinId.fromId(_read(data, 'breakerSkin', 'neonCyan'));
+    _unlockedBreakerSkins.addAll(_readStrings(data, 'unlockedBreakerSkins'));
+    _breakerDifficulty = BreakerDifficulty.fromId(_read(data, 'breakerDiff', 'easy'));
+    _loadProgress(data, 'breakerProgress', _breakerProgress);
+
+    _selectedMeowSkin = MeowSkinId.fromId(_read(data, 'meowSkin', 'calico'));
+    _unlockedMeowSkins.addAll(_readStrings(data, 'unlockedMeowSkins'));
+    _meowAutoX = _read(data, 'meowAutoX', true);
+    _loadProgress(data, 'meowProgress', _meowProgress);
+
+    _selectedBlockSkin = BlockSkinId.fromId(_read(data, 'blockSkin', 'neonCube'));
+    _unlockedBlockSkins.addAll(_readStrings(data, 'unlockedBlockSkins'));
+    _blockClassicHighScore = _readInt(data, 'blockClassicHigh');
+    _loadProgress(data, 'blockProgress', _blockProgress);
+
+    _allLevelsUnlocked = _read(data, 'allUnlocked', false);
+    _soundEnabled = _read(data, 'sound', true);
+    _hapticsEnabled = _read(data, 'haptics', true);
+    _playTimerMinutes = _readInt(data, 'playTimer');
+  }
+
+  void _loadProgress(Map<String, dynamic> data, String key, Map<int, LevelProgress> target) {
+    _read<Map<String, dynamic>>(data, key, const {}).forEach((k, v) {
+      final level = int.tryParse(k);
+      if (level != null && v is Map<String, dynamic>) {
+        target[level] = LevelProgress.fromJson(v);
+      }
+    });
   }
 
   void _startSessionTimer() {

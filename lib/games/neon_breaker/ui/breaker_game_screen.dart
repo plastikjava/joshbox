@@ -33,7 +33,10 @@ class _BreakerGameScreenState extends State<BreakerGameScreen>
   final Random _rng = Random();
 
   Duration _lastElapsed = Duration.zero;
-  double _time = 0;
+
+  /// Drives the arena painter; the widget tree itself only rebuilds when the HUD changes.
+  final ValueNotifier<double> _clock = ValueNotifier(0);
+  Object? _lastHud;
 
   bool _paused = false;
   bool _showWin = false;
@@ -53,6 +56,7 @@ class _BreakerGameScreenState extends State<BreakerGameScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
+    _clock.dispose();
     super.dispose();
   }
 
@@ -70,15 +74,42 @@ class _BreakerGameScreenState extends State<BreakerGameScreen>
         ? 0.016
         : ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.0, 0.05);
     _lastElapsed = elapsed;
-    _time += dt;
+    if (!_running) return;
 
-    if (!_paused && !_showWin && !_showFail && !widget.appState.timerExpired) {
-      final events = _engine.update(dt);
-      for (final ev in events) {
-        _handleEvent(ev);
-      }
+    final events = _engine.update(dt);
+    for (final ev in events) {
+      _handleEvent(ev);
     }
-    if (mounted) setState(() {});
+    _clock.value += dt;
+
+    final hud = _hudState();
+    if (hud != _lastHud) setState(() => _lastHud = hud);
+  }
+
+  bool get _running => !_paused && !_showWin && !_showFail && !widget.appState.timerExpired;
+
+  /// Everything shown outside the arena.
+  Object _hudState() => (
+        _engine.lives,
+        _engine.score,
+        _engine.currentStars(),
+        _engine.shieldActive,
+        _engine.hasDockedBall,
+        (
+          _engine.wideTimer.ceil(),
+          _engine.fireballTimer.ceil(),
+          _engine.laserTimer.ceil(),
+          _engine.magnetTimer.ceil(),
+          _engine.slowTimer.ceil(),
+        ),
+        _showWin,
+        _showFail,
+      );
+
+  Offset _shakeOffset() {
+    final mag = _engine.shakeMag;
+    if (mag <= 0 || !_running) return Offset.zero;
+    return Offset((_rng.nextDouble() * 2 - 1) * mag, (_rng.nextDouble() * 2 - 1) * mag);
   }
 
   void _handleEvent(BreakerEvent ev) {
@@ -159,9 +190,6 @@ class _BreakerGameScreenState extends State<BreakerGameScreen>
     return ListenableBuilder(
       listenable: widget.appState,
       builder: (context, _) {
-        final shakeX = _engine.shakeMag > 0 ? (_rng.nextDouble() * 2 - 1) * _engine.shakeMag : 0.0;
-        final shakeY = _engine.shakeMag > 0 ? (_rng.nextDouble() * 2 - 1) * _engine.shakeMag : 0.0;
-
         return Scaffold(
           backgroundColor: const Color(0xFF070B1E),
           body: Stack(
@@ -275,16 +303,19 @@ class _BreakerGameScreenState extends State<BreakerGameScreen>
                               onPanDown: (d) => _handleTouchX(d.localPosition.dx, w),
                               onPanUpdate: (d) => _handleTouchX(d.localPosition.dx, w),
                               onPanEnd: (_) => _engine.launchDockedBalls(),
-                              child: Transform.translate(
-                                offset: Offset(shakeX, shakeY),
-                                child: SizedBox(
-                                  width: w,
-                                  height: h,
-                                  child: CustomPaint(
-                                    painter: BreakerPainter(
-                                      engine: _engine,
-                                      skin: skin,
-                                      time: _time,
+                              child: AnimatedBuilder(
+                                animation: _clock,
+                                builder: (_, child) => Transform.translate(offset: _shakeOffset(), child: child),
+                                child: RepaintBoundary(
+                                  child: SizedBox(
+                                    width: w,
+                                    height: h,
+                                    child: CustomPaint(
+                                      painter: BreakerPainter(
+                                        engine: _engine,
+                                        skin: skin,
+                                        clock: _clock,
+                                      ),
                                     ),
                                   ),
                                 ),
