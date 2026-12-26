@@ -33,6 +33,9 @@ class MeowLevel {
   bool get isRandom => number == 0;
 }
 
+/// Outcome of the player trying to put a cat on a cell.
+enum MeowCatResult { placed, removed, wrong, ignored }
+
 enum ConflictReason { sameRow, sameCol, sameRegion, touching }
 
 class MeowConflict {

@@ -100,6 +100,23 @@ enum MeowSkinId {
       MeowSkinId.values.firstWhere((e) => e.id == id, orElse: () => MeowSkinId.calico);
 }
 
+enum DashSkinId {
+  rexi('rexi', 'Rexi', 0, Color(0xFF55C95A), Color(0xFFFF9A3C)),
+  trixi('trixi', 'Trixi', 6, Color(0xFFA97BF2), Color(0xFFFF8FB8)),
+  drago('drago', 'Drago', 10, Color(0xFFF0564E), Color(0xFFFFD147)),
+  robo('robo', 'Robo-Dino', 14, Color(0xFF6FA9D6), Color(0xFF3CF0FF));
+
+  final String id;
+  final String label;
+  final int cost;
+  final Color primary;
+  final Color secondary;
+  const DashSkinId(this.id, this.label, this.cost, this.primary, this.secondary);
+
+  static DashSkinId fromId(String id) =>
+      DashSkinId.values.firstWhere((e) => e.id == id, orElse: () => DashSkinId.rexi);
+}
+
 enum BlockSkinId {
   neonCube('neonCube', 'Neon-Würfel', 0, Color(0xFFFF8C2B), Color(0xFFFF4D9E)),
   woodBlocks('woodBlocks', 'Holz-Klötze', 6, Color(0xFFD99A5B), Color(0xFF9C5E2B)),

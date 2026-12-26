@@ -157,8 +157,9 @@ class MeowToolTile extends StatelessWidget {
 class MeowCatIconPainter extends CustomPainter {
   final MeowSkinId skin;
   final bool happy;
+  final bool sad;
   final bool body;
-  const MeowCatIconPainter(this.skin, {this.happy = false, this.body = false});
+  const MeowCatIconPainter(this.skin, {this.happy = false, this.sad = false, this.body = false});
 
   @override
   void paint(Canvas canvas, Size size) => drawMeowCat(
@@ -167,12 +168,13 @@ class MeowCatIconPainter extends CustomPainter {
         radius: size.shortestSide * 0.48,
         skin: skin,
         happy: happy,
+        isConflict: sad,
         body: body,
       );
 
   @override
   bool shouldRepaint(covariant MeowCatIconPainter oldDelegate) =>
-      oldDelegate.skin != skin || oldDelegate.happy != happy || oldDelegate.body != body;
+      oldDelegate.skin != skin || oldDelegate.happy != happy || oldDelegate.sad != sad || oldDelegate.body != body;
 }
 
 class MeowCrossIconPainter extends CustomPainter {
@@ -194,6 +196,42 @@ class MeowCrossIconPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant MeowCrossIconPainter oldDelegate) => false;
+}
+
+/// One life. Shrinks away with a crack when it gets lost.
+class MeowHeart extends StatelessWidget {
+  final bool full;
+  const MeowHeart({super.key, required this.full});
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(end: full ? 1 : 0),
+        duration: const Duration(milliseconds: 900),
+        builder: (_, v, _) => SizedBox(width: 32, height: 26, child: CustomPaint(painter: _HeartPainter(v))),
+      );
+}
+
+class _HeartPainter extends CustomPainter {
+  final double life;
+  const _HeartPainter(this.life);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    drawMeowHeart(canvas, c, 11, Colors.white.withValues(alpha: 0.18));
+    if (life <= 0) return;
+    final losing = life < 1;
+    drawMeowHeart(
+      canvas,
+      c,
+      losing ? 11 + 8 * sin(life * pi) : 11,
+      const Color(0xFFFF4F6F).withValues(alpha: losing ? life : 1),
+      broken: losing,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _HeartPainter oldDelegate) => oldDelegate.life != life;
 }
 
 class MeowPawPainter extends CustomPainter {

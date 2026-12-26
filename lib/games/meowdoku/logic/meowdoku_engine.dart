@@ -9,6 +9,8 @@ class _MoveRecord {
 
 /// Pure Dart Meowdoku gameplay engine (zero Flutter dependencies).
 class MeowdokuEngine {
+  static const int maxHearts = 3;
+
   final MeowLevel level;
   late List<List<CellMark>> grid;
   final List<_MoveRecord> _history = [];
@@ -17,6 +19,15 @@ class MeowdokuEngine {
   int mistakes = 0;
   int hintsUsed = 0;
   bool won = false;
+  int hearts = maxHearts;
+
+  /// A cat the player just put on a wrong cell. It stays visible until
+  /// [clearWrongCat] turns it into a cross.
+  MeowPos? wrongCat;
+  CellMark _beforeWrongCat = CellMark.empty;
+
+  /// Wrong cells that already cost a heart; each one is only charged once.
+  final Set<MeowPos> _chargedCells = {};
 
   MeowdokuEngine(this.level, {this.autoX = true}) {
     reset();
@@ -24,12 +35,17 @@ class MeowdokuEngine {
 
   int get size => level.size;
 
+  bool get lost => hearts <= 0;
+
   void reset() {
     grid = List.generate(size, (_) => List<CellMark>.filled(size, CellMark.empty));
     _history.clear();
     mistakes = 0;
     hintsUsed = 0;
     won = false;
+    hearts = maxHearts;
+    wrongCat = null;
+    _chargedCells.clear();
   }
 
   int get catsPlaced {
@@ -109,6 +125,40 @@ class MeowdokuEngine {
       won = true;
     }
     return createdConflict;
+  }
+
+  /// The player's cat move: takes a cat away, or puts one down and checks it
+  /// against the unique solution. A wrong cell costs a heart.
+  MeowCatResult tryCat(int r, int c) {
+    if (!inBounds(r, c) || won || lost) return MeowCatResult.ignored;
+    final pos = MeowPos(r, c);
+    if (wrongCat == pos) return MeowCatResult.ignored;
+    clearWrongCat();
+    if (grid[r][c] == CellMark.cat) {
+      setMark(r, c, CellMark.empty);
+      return MeowCatResult.removed;
+    }
+    if (level.solution[r] == c) {
+      setMark(r, c, CellMark.cat);
+      return MeowCatResult.placed;
+    }
+    if (_chargedCells.add(pos)) {
+      mistakes++;
+      hearts--;
+    }
+    _beforeWrongCat = grid[r][c];
+    grid[r][c] = CellMark.cat;
+    wrongCat = pos;
+    return MeowCatResult.wrong;
+  }
+
+  /// Sends the wrong cat away and leaves a cross, so the player keeps the information.
+  void clearWrongCat() {
+    final pos = wrongCat;
+    if (pos == null) return;
+    wrongCat = null;
+    grid[pos.r][pos.c] = _beforeWrongCat;
+    setMark(pos.r, pos.c, CellMark.cross);
   }
 
   /// Toggles a cat on `(r, c)` directly (kid-friendly Cat tool).

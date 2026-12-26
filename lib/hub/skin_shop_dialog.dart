@@ -4,6 +4,7 @@ import '../core/app_theme.dart';
 import '../core/sound_service.dart';
 import '../core/widgets/avatar_widget.dart';
 import '../games/block_blast/rendering/block_blast_painter.dart';
+import '../games/dino_dash/rendering/dash_hero.dart';
 import '../games/meowdoku/rendering/meowdoku_painter.dart';
 
 Future<void> showSkinShopDialog(
@@ -33,7 +34,7 @@ class _SkinShopContentState extends State<_SkinShopContent>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 5, vsync: this);
+    _tabs = TabController(length: 6, vsync: this);
   }
 
   @override
@@ -115,6 +116,7 @@ class _SkinShopContentState extends State<_SkinShopContent>
                       Tab(text: 'Breaker'),
                       Tab(text: 'Katzen'),
                       Tab(text: 'Blöcke'),
+                      Tab(text: 'Dinos'),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -298,6 +300,38 @@ class _SkinShopContentState extends State<_SkinShopContent>
                               ),
                               onTap: () {
                                 if (s.buyOrSelectBlockSkin(bs)) {
+                                  unlocked ? widget.sound.playTap() : widget.sound.playPowerUp();
+                                } else {
+                                  widget.sound.playInvalid();
+                                }
+                              },
+                            );
+                          }).toList(),
+                        ),
+                        // Dino Dash runners
+                        GridView.count(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 2.2,
+                          children: DashSkinId.values.map((ds) {
+                            final unlocked = s.unlockedDashSkins.contains(ds.id);
+                            final selected = s.selectedDashSkin == ds;
+                            final canBuy = s.availableStars >= ds.cost;
+                            return _ShopCard(
+                              selected: selected,
+                              unlocked: unlocked,
+                              cost: ds.cost,
+                              canBuy: canBuy,
+                              accent: ds.primary,
+                              label: ds.label,
+                              preview: SizedBox(
+                                width: 62,
+                                height: 66,
+                                child: CustomPaint(painter: DashHeroPainter(ds)),
+                              ),
+                              onTap: () {
+                                if (s.buyOrSelectDashSkin(ds)) {
                                   unlocked ? widget.sound.playTap() : widget.sound.playPowerUp();
                                 } else {
                                   widget.sound.playInvalid();

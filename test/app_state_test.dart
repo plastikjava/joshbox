@@ -21,6 +21,8 @@ void main() {
     a.recordBreakerResult(2, 2, 400);
     a.recordMeowResult(3, 3, 300);
     a.recordBlockAdventureResult(4, 1, 200);
+    a.recordDashResult(5, 3, 77);
+    a.recordDashEndlessScore(999);
     a.recordCandyEndlessScore(1234);
     a.recordBlockClassicScore(4321);
     expect(a.buyOrSelectAvatar(AvatarId.robot), isTrue);
@@ -29,8 +31,11 @@ void main() {
     a.setBreakerDifficulty(BreakerDifficulty.turbo);
 
     final b = await _start();
-    expect(b.totalEarnedStars, 9);
-    expect(b.availableStars, 3);
+    expect(b.totalEarnedStars, 12);
+    expect(b.availableStars, 6);
+    expect(b.dashLevelProgress(5).highScore, 77);
+    expect(b.dashHighestUnlocked, 6);
+    expect(b.dashEndlessHighScore, 999);
     expect(b.candyLevelProgress(1).highScore, 500);
     expect(b.candyEndlessHighScore, 1234);
     expect(b.blockClassicHighScore, 4321);

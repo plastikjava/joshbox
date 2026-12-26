@@ -80,6 +80,11 @@ class AppState extends ChangeNotifier {
   BlockSkinId _selectedBlockSkin = BlockSkinId.neonCube;
   final Set<String> _unlockedBlockSkins = {'neonCube'};
 
+  final Map<int, LevelProgress> _dashProgress = {};
+  int _dashEndlessHighScore = 0;
+  DashSkinId _selectedDashSkin = DashSkinId.rexi;
+  final Set<String> _unlockedDashSkins = {'rexi'};
+
   // Unlock-all flag from Parent Zone
   bool _allLevelsUnlocked = false;
 
@@ -114,6 +119,10 @@ class AppState extends ChangeNotifier {
   Set<String> get unlockedBlockSkins => Set.unmodifiable(_unlockedBlockSkins);
   int get blockClassicHighScore => _blockClassicHighScore;
 
+  DashSkinId get selectedDashSkin => _selectedDashSkin;
+  Set<String> get unlockedDashSkins => Set.unmodifiable(_unlockedDashSkins);
+  int get dashEndlessHighScore => _dashEndlessHighScore;
+
   bool get soundEnabled => _soundEnabled;
   bool get hapticsEnabled => _hapticsEnabled;
   int get playTimerMinutes => _playTimerMinutes;
@@ -124,7 +133,9 @@ class AppState extends ChangeNotifier {
   int get totalBreakerStars => _breakerProgress.values.fold(0, (a, b) => a + b.stars);
   int get totalMeowStars => _meowProgress.values.fold(0, (a, b) => a + b.stars);
   int get totalBlockStars => _blockProgress.values.fold(0, (a, b) => a + b.stars);
-  int get totalEarnedStars => totalCandyStars + totalBreakerStars + totalMeowStars + totalBlockStars;
+  int get totalDashStars => _dashProgress.values.fold(0, (a, b) => a + b.stars);
+  int get totalEarnedStars =>
+      totalCandyStars + totalBreakerStars + totalMeowStars + totalBlockStars + totalDashStars;
   int get availableStars => (totalEarnedStars - _spentStars).clamp(0, 99999);
 
   int get candyHighestUnlocked {
@@ -163,6 +174,15 @@ class AppState extends ChangeNotifier {
     return (maxDone + 1).clamp(1, 25);
   }
 
+  int get dashHighestUnlocked {
+    if (_allLevelsUnlocked) return 20;
+    var maxDone = 0;
+    for (final e in _dashProgress.entries) {
+      if (e.value.stars > 0 && e.key > maxDone) maxDone = e.key;
+    }
+    return (maxDone + 1).clamp(1, 20);
+  }
+
   LevelProgress candyLevelProgress(int level) =>
       _candyProgress[level] ?? const LevelProgress();
 
@@ -174,6 +194,9 @@ class AppState extends ChangeNotifier {
 
   LevelProgress blockLevelProgress(int level) =>
       _blockProgress[level] ?? const LevelProgress();
+
+  LevelProgress dashLevelProgress(int level) =>
+      _dashProgress[level] ?? const LevelProgress();
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
@@ -212,6 +235,11 @@ class AppState extends ChangeNotifier {
     _unlockedBlockSkins.addAll(_readStrings(data, 'unlockedBlockSkins'));
     _blockClassicHighScore = _readInt(data, 'blockClassicHigh');
     _loadProgress(data, 'blockProgress', _blockProgress);
+
+    _selectedDashSkin = DashSkinId.fromId(_read(data, 'dashSkin', 'rexi'));
+    _unlockedDashSkins.addAll(_readStrings(data, 'unlockedDashSkins'));
+    _dashEndlessHighScore = _readInt(data, 'dashEndlessHigh');
+    _loadProgress(data, 'dashProgress', _dashProgress);
 
     _allLevelsUnlocked = _read(data, 'allUnlocked', false);
     _soundEnabled = _read(data, 'sound', true);
@@ -338,6 +366,25 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  int recordDashResult(int level, int stars, int score) {
+    final prev = _dashProgress[level] ?? const LevelProgress();
+    final gained = (stars - prev.stars).clamp(0, 3);
+    final newStars = stars > prev.stars ? stars : prev.stars;
+    final newScore = score > prev.highScore ? score : prev.highScore;
+    _dashProgress[level] = LevelProgress(stars: newStars, highScore: newScore);
+    _save();
+    notifyListeners();
+    return gained;
+  }
+
+  void recordDashEndlessScore(int score) {
+    if (score > _dashEndlessHighScore) {
+      _dashEndlessHighScore = score;
+      _save();
+      notifyListeners();
+    }
+  }
+
   bool buyOrSelectAvatar(AvatarId avatar) {
     if (_unlockedAvatars.contains(avatar.id)) {
       _selectedAvatar = avatar;
@@ -418,6 +465,22 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  bool buyOrSelectDashSkin(DashSkinId skin) {
+    if (_unlockedDashSkins.contains(skin.id)) {
+      _selectedDashSkin = skin;
+      _save();
+      notifyListeners();
+      return true;
+    }
+    if (availableStars < skin.cost) return false;
+    _spentStars += skin.cost;
+    _unlockedDashSkins.add(skin.id);
+    _selectedDashSkin = skin;
+    _save();
+    notifyListeners();
+    return true;
+  }
+
   void unlockAll() {
     _allLevelsUnlocked = true;
     for (final a in AvatarId.values) {
@@ -434,6 +497,9 @@ class AppState extends ChangeNotifier {
     }
     for (final b in BlockSkinId.values) {
       _unlockedBlockSkins.add(b.id);
+    }
+    for (final d in DashSkinId.values) {
+      _unlockedDashSkins.add(d.id);
     }
     _save();
     notifyListeners();
@@ -462,6 +528,12 @@ class AppState extends ChangeNotifier {
     _unlockedBlockSkins
       ..clear()
       ..add('neonCube');
+    _selectedDashSkin = DashSkinId.rexi;
+    _unlockedDashSkins
+      ..clear()
+      ..add('rexi');
+    _dashProgress.clear();
+    _dashEndlessHighScore = 0;
     _candyProgress.clear();
     _candyEndlessHighScore = 0;
     _breakerProgress.clear();
@@ -485,6 +557,9 @@ class AppState extends ChangeNotifier {
     final blp = <String, dynamic>{};
     _blockProgress.forEach((k, v) => blp['$k'] = v.toJson());
 
+    final dp = <String, dynamic>{};
+    _dashProgress.forEach((k, v) => dp['$k'] = v.toJson());
+
     final data = {
       'spentStars': _spentStars,
       'avatar': _selectedAvatar.id,
@@ -501,6 +576,9 @@ class AppState extends ChangeNotifier {
       'blockSkin': _selectedBlockSkin.id,
       'unlockedBlockSkins': _unlockedBlockSkins.toList(),
       'blockClassicHigh': _blockClassicHighScore,
+      'dashSkin': _selectedDashSkin.id,
+      'unlockedDashSkins': _unlockedDashSkins.toList(),
+      'dashEndlessHigh': _dashEndlessHighScore,
       'allUnlocked': _allLevelsUnlocked,
       'sound': _soundEnabled,
       'haptics': _hapticsEnabled,
@@ -509,6 +587,7 @@ class AppState extends ChangeNotifier {
       'breakerProgress': bp,
       'meowProgress': mp,
       'blockProgress': blp,
+      'dashProgress': dp,
     };
     _prefs?.setString(_storageKey, jsonEncode(data));
   }

@@ -51,9 +51,11 @@ void main() {
     final board = tester.getRect(finder);
     final engine = (tester.widget<CustomPaint>(finder).painter! as MeowdokuPainter).engine;
     final cell = board.width / engine.size;
-    CellMark mark() => engine.grid[0][0];
-    Future<void> tap({int col = 0}) async {
-      await tester.tapAt(board.topLeft + Offset((col + 0.5) * cell, cell / 2));
+    final good = engine.level.solution[0];
+    final wrong = [for (var c = 0; c < engine.size; c++) if (c != good) c];
+    CellMark mark() => engine.grid[0][good];
+    Future<void> tap({int? col}) async {
+      await tester.tapAt(board.topLeft + Offset(((col ?? good) + 0.5) * cell, cell / 2));
       await tester.pump(const Duration(milliseconds: 50));
     }
 
@@ -93,16 +95,37 @@ void main() {
 
     // Quick taps on two different cells are two crosses
     await tap();
-    await tap(col: 1);
+    await tap(col: wrong[0]);
     expect(mark(), CellMark.cross);
-    expect(engine.grid[0][1], CellMark.cross);
+    expect(engine.grid[0][wrong[0]], CellMark.cross);
 
     // The cat tool still needs only one tap and tolerates a double tap
     await tester.tap(find.text('Katze'));
     await wait();
-    await tap(col: 2);
-    await tap(col: 2);
-    expect(engine.grid[0][2], CellMark.cat);
+    await tap();
+    await tap();
+    expect(mark(), CellMark.cat);
+
+    // Wrong cells: visible signal, one heart each, then the game is over
+    for (final (i, col) in [wrong[1], wrong[2]].indexed) {
+      await tap(col: col);
+      expect(engine.hearts, 2 - i);
+      expect(find.textContaining('Zeile'), findsOneWidget);
+      for (var k = 0; k < 4; k++) {
+        await wait();
+      }
+      expect(engine.grid[0][col], CellMark.cross);
+    }
+    final row2 = engine.level.solution[1] == 0 ? 1 : 0;
+    await tester.tapAt(board.topLeft + Offset((row2 + 0.5) * cell, 1.5 * cell));
+    for (var k = 0; k < 4; k++) {
+      await wait();
+    }
+    expect(find.text('Alle Herzen weg!'), findsOneWidget);
+    await tester.tap(find.text('Nochmal!'));
+    await tester.pump();
+    expect(engine.hearts, 3);
+    expect(engine.catsPlaced, 0);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -14,6 +14,11 @@ import '../games/block_blast/ui/block_blast_level_map.dart';
 import '../games/candy_pop/models/candy_types.dart';
 import '../games/candy_pop/rendering/candy_painter.dart';
 import '../games/candy_pop/ui/candy_level_map.dart';
+import '../games/dino_dash/logic/dash_track.dart';
+import '../games/dino_dash/models/dash_types.dart';
+import '../games/dino_dash/rendering/dash_hero.dart';
+import '../games/dino_dash/rendering/dash_sprites.dart';
+import '../games/dino_dash/ui/dash_level_map.dart';
 import '../games/meowdoku/models/meowdoku_types.dart';
 import '../games/meowdoku/rendering/meowdoku_painter.dart';
 import '../games/meowdoku/ui/meowdoku_level_map.dart';
@@ -94,6 +99,18 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
         starsEarned: (state) => state.totalBlockStars,
         maxStars: 75,
         progressBadge: (state) => 'Level ${state.blockHighestUnlocked}/25',
+      ),
+      GameModule(
+        id: 'dino_dash',
+        title: 'Dino Dash',
+        subtitle: 'Rennen, Springen, Rutschen',
+        gradientColors: const [Color(0xFFFFC83C), Color(0xFFE0762B)],
+        glowColor: const Color(0xFFFFC83C),
+        previewBuilder: (size) => _DashPreview(size: size),
+        screenBuilder: (_, state, sound) => DashLevelMapScreen(appState: state, sound: sound),
+        starsEarned: (state) => state.totalDashStars,
+        maxStars: DashLevels.count * 3,
+        progressBadge: (state) => 'Level ${state.dashHighestUnlocked}/${DashLevels.count}',
       ),
     ];
   }
@@ -289,7 +306,7 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
                         ],
                       ),
                       const SizedBox(height: 24),
-                      // Game Cards Grid (balanced 3-column layout)
+                      // Game cards, all in one row
                       Expanded(
                         child: Row(
                           children: [
@@ -424,14 +441,16 @@ class _GameCardState extends State<_GameCard> {
                                     color: Colors.black.withValues(alpha: 0.25),
                                     borderRadius: BorderRadius.circular(16),
                                   ),
-                                  child: Text(
-                                    m.progressBadge(widget.appState),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: badgeSize,
-                                      fontWeight: FontWeight.w800,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      m.progressBadge(widget.appState),
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: badgeSize,
+                                        fontWeight: FontWeight.w800,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -469,18 +488,20 @@ class _GameCardState extends State<_GameCard> {
                               ),
                             ),
                           ),
-                          Text(
-                            m.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: titleSize,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.3,
-                              shadows: const [
-                                Shadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 3)),
-                              ],
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              m.title,
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: titleSize,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.3,
+                                shadows: const [
+                                  Shadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 3)),
+                                ],
+                              ),
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -531,6 +552,69 @@ class _GameCardState extends State<_GameCard> {
       ),
     );
   }
+}
+
+class _DashPreview extends StatelessWidget {
+  final double size;
+  const _DashPreview({required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(width: size, height: size, child: const CustomPaint(painter: _DashPreviewPainter()));
+  }
+}
+
+/// Rexi running towards the player on a sunny jungle track.
+class _DashPreviewPainter extends CustomPainter {
+  const _DashPreviewPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final look = DashLook.of(DashWorld.jungle);
+    final w = size.width, h = size.height;
+    final frame = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(w * 0.2));
+    canvas.save();
+    canvas.clipRRect(frame);
+    canvas.drawRect(Offset.zero & size, Paint()..color = look.skyTop);
+    canvas.drawCircle(Offset(w * 0.8, h * 0.2), w * 0.1, Paint()..color = const Color(0xFFFFF3B0));
+    canvas.drawOval(Rect.fromLTWH(-w * 0.3, h * 0.36, w * 1.6, h), Paint()..color = look.groundA);
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * 0.42, h * 0.37)
+        ..lineTo(w * 0.58, h * 0.37)
+        ..lineTo(w * 1.05, h)
+        ..lineTo(-w * 0.05, h)
+        ..close(),
+      Paint()..color = look.pathA,
+    );
+    final sprites = DashSprites(DashWorld.jungle);
+    void sprite(DashSprite s, double x, double y, double scale) {
+      canvas.save();
+      canvas.translate(w * x, h * y);
+      canvas.scale(w * scale);
+      canvas.drawPicture(sprites.get(s, 0));
+      canvas.restore();
+    }
+
+    sprite(DashSprite.decoA, 0.13, 0.62, 0.13);
+    sprite(DashSprite.decoB, 0.88, 0.62, 0.11);
+    sprite(DashSprite.coin, 0.84, 0.78, 0.2);
+    canvas.translate(w * 0.46, h * 0.95);
+    canvas.scale(w * 0.4);
+    drawDashHero(canvas, DashSkinId.rexi, const DashPose(run: 1.1, time: 0.5, happy: true), front: true);
+    canvas.restore();
+    sprites.dispose();
+    canvas.drawRRect(
+      frame.deflate(1.5),
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _CandyPreview extends StatelessWidget {

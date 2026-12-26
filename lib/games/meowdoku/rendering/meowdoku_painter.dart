@@ -34,6 +34,35 @@ const List<Color> kMeowRegionColors = [
   Color(0xFF58CEC9), // lagoon
 ];
 
+/// Heart for the lives; [broken] adds a crack.
+void drawMeowHeart(Canvas canvas, Offset c, double r, Color color, {bool broken = false}) {
+  final path = Path()
+    ..moveTo(c.dx, c.dy + r * 0.92)
+    ..cubicTo(c.dx - r * 1.5, c.dy - r * 0.1, c.dx - r * 0.85, c.dy - r * 1.2, c.dx, c.dy - r * 0.42)
+    ..cubicTo(c.dx + r * 0.85, c.dy - r * 1.2, c.dx + r * 1.5, c.dy - r * 0.1, c.dx, c.dy + r * 0.92)
+    ..close();
+  canvas.drawPath(path, Paint()..color = color);
+  if (broken) {
+    canvas.drawPath(
+      Path()
+        ..moveTo(c.dx, c.dy - r * 0.45)
+        ..lineTo(c.dx - r * 0.22, c.dy - r * 0.1)
+        ..lineTo(c.dx + r * 0.2, c.dy + r * 0.18)
+        ..lineTo(c.dx - r * 0.05, c.dy + r * 0.85),
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = r * 0.17,
+    );
+  } else {
+    canvas.drawOval(
+      Rect.fromCenter(center: c + Offset(-r * 0.42, -r * 0.38), width: r * 0.36, height: r * 0.26),
+      Paint()..color = Colors.white.withValues(alpha: 0.55 * color.a),
+    );
+  }
+}
+
 /// Quiet bedroom wall at night. Fully static, so it is painted only once.
 class MeowBackdropPainter extends CustomPainter {
   const MeowBackdropPainter();
@@ -429,6 +458,9 @@ class MeowdokuPainter extends CustomPainter {
   /// Clock time at which the puzzle was solved.
   final double wonAt;
 
+  /// Clock time at which the last heart was lost.
+  final double wrongAt;
+
   MeowdokuPainter({
     required this.engine,
     required this.skin,
@@ -436,6 +468,7 @@ class MeowdokuPainter extends CustomPainter {
     required this.activeHint,
     required this.placedAt,
     this.wonAt = 0,
+    this.wrongAt = 0,
   }) : super(repaint: clock);
 
   @override
@@ -444,7 +477,8 @@ class MeowdokuPainter extends CustomPainter {
     final n = engine.size;
     final cell = size.width / n;
     final conflicts = engine.getConflicts();
-    final conflictCells = {for (final cf in conflicts) ...[cf.a, cf.b]};
+    final wrong = engine.wrongCat;
+    final conflictCells = {?wrong, for (final cf in conflicts) ...[cf.a, cf.b]};
 
     RRect cellShape(MeowPos p) => RRect.fromRectAndRadius(
           Rect.fromLTWH(p.c * cell, p.r * cell - cell * 0.035, cell, cell).deflate(cell * 0.075),
@@ -507,7 +541,29 @@ class MeowdokuPainter extends CustomPainter {
       canvas.drawCircle(b, cell * 0.05, Paint()..color = MeowColors.alert);
     }
 
+    if (wrong != null) _drawWrong(canvas, size, wrong, cell, time - wrongAt);
     if (engine.won) _drawConfetti(canvas, size, time - wonAt);
+  }
+
+  /// Red flash around the board and a broken heart rising from the wrong cell.
+  void _drawWrong(Canvas canvas, Size size, MeowPos p, double cell, double t) {
+    final flash = (1 - t / 0.9).clamp(0.0, 1.0);
+    if (flash > 0) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius((Offset.zero & size).deflate(6), const Radius.circular(18)),
+        Paint()
+          ..color = MeowColors.alert.withValues(alpha: flash)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 14,
+      );
+    }
+    final pop = Curves.easeOutBack.transform((t / 0.35).clamp(0.0, 1.0));
+    final rise = Curves.easeOut.transform((t / 1.4).clamp(0.0, 1.0));
+    final top = cell * 0.25;
+    final y = max(top, (p.r + 0.35) * cell - rise * cell * 0.45);
+    final x = ((p.c + 0.82) * cell).clamp(top, size.width - top).toDouble();
+    drawMeowHeart(canvas, Offset(x, y), cell * 0.25 * pop, Colors.white);
+    drawMeowHeart(canvas, Offset(x, y), cell * 0.2 * pop, MeowColors.alert, broken: true);
   }
 
   void _drawCat(Canvas canvas, MeowPos p, Offset center, double cell, double time, bool conflict) {

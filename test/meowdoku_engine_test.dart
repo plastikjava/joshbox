@@ -131,6 +131,33 @@ void main() {
       expect(lvl.solution[nextHint.target.r], nextHint.target.c);
     });
 
+    test('a wrong cat costs one heart, stays visible and then becomes a cross', () {
+      final lvl = MeowdokuLevels.all.first;
+      final eng = MeowdokuEngine(lvl);
+      final wrong = [for (var c = 0; c < lvl.size; c++) if (c != lvl.solution[0]) c];
+
+      expect(eng.tryCat(0, wrong[0]), MeowCatResult.wrong);
+      expect(eng.hearts, 2);
+      expect(eng.grid[0][wrong[0]], CellMark.cat);
+      expect(eng.tryCat(0, wrong[0]), MeowCatResult.ignored);
+      eng.clearWrongCat();
+      expect(eng.grid[0][wrong[0]], CellMark.cross);
+
+      // The same cell is only charged once
+      expect(eng.tryCat(0, wrong[0]), MeowCatResult.wrong);
+      expect(eng.hearts, 2);
+
+      expect(eng.tryCat(0, wrong[1]), MeowCatResult.wrong);
+      expect(eng.tryCat(0, lvl.solution[0]), MeowCatResult.placed);
+      expect(eng.tryCat(0, lvl.solution[0]), MeowCatResult.removed);
+      expect(eng.hearts, 1);
+      expect(eng.tryCat(1, (lvl.solution[1] + 1) % lvl.size), MeowCatResult.wrong);
+      expect(eng.lost, isTrue);
+      expect(eng.tryCat(0, lvl.solution[0]), MeowCatResult.ignored);
+      eng.reset();
+      expect(eng.hearts, 3);
+    });
+
     test('placing full solution wins with 3 stars when no mistakes/hints', () {
       final lvl = MeowdokuLevels.all.first;
       final eng = MeowdokuEngine(lvl);

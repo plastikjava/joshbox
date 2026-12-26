@@ -37,6 +37,10 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
   final ValueNotifier<double> _clock = ValueNotifier(0);
   final Map<MeowPos, double> _placedAt = {};
   double _wonAt = 0;
+  double _wrongAt = 0;
+
+  /// How long a wrong cat stays before it becomes a cross.
+  static const double _wrongCatSeconds = 1.8;
 
   /// Two taps on the same cell within this many seconds count as a double tap.
   static const double _doubleTapSeconds = 0.4;
@@ -47,6 +51,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
   bool _lastTapChangedCross = false;
   MeowHint? _activeHint;
   bool _showWin = false;
+  bool _showFail = false;
   int _earnedStars = 0;
   int _newlyGainedStars = 0;
   MeowPos? _lastSwipedCell;
@@ -61,6 +66,9 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
           : ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.0, 0.05);
       _lastElapsed = elapsed;
       _clock.value += dt;
+      if (_engine.wrongCat != null && _clock.value - _wrongAt >= _wrongCatSeconds) {
+        setState(_resolveWrongCat);
+      }
     })..start();
   }
 
@@ -79,8 +87,16 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
     return MeowPos(r, c);
   }
 
+  void _resolveWrongCat() {
+    _engine.clearWrongCat();
+    if (_engine.lost && !_showFail) {
+      _showFail = true;
+      widget.sound.playFail();
+    }
+  }
+
   void _onCellTap(MeowPos pos) {
-    if (_showWin) return;
+    if (_showWin || _engine.lost || _engine.wrongCat == pos) return;
     _activeHint = null;
 
     // Handled by hand, because onDoubleTap would delay every single tap.
@@ -94,18 +110,23 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
       if (_lastTapChangedCross) _engine.undo();
     }
 
+    _resolveWrongCat();
+
     if (_catMode || isDoubleTap) {
-      final hadCat = _engine.grid[pos.r][pos.c] == CellMark.cat;
-      final conflict = _engine.toggleCat(pos.r, pos.c);
-      if (!hadCat) _placedAt[pos] = _clock.value;
-      if (conflict) {
-        widget.sound.playMeowOops();
-        widget.sound.hapticHeavy();
-      } else if (!hadCat) {
-        widget.sound.playMeowHappy();
-        widget.sound.hapticLight();
-      } else {
-        widget.sound.playTap();
+      switch (_engine.tryCat(pos.r, pos.c)) {
+        case MeowCatResult.placed:
+          _placedAt[pos] = _clock.value;
+          widget.sound.playMeowHappy();
+          widget.sound.hapticLight();
+        case MeowCatResult.wrong:
+          _placedAt[pos] = _wrongAt = _clock.value;
+          widget.sound.playInvalid();
+          widget.sound.playMeowOops();
+          widget.sound.hapticHeavy();
+        case MeowCatResult.removed:
+          widget.sound.playTap();
+        case MeowCatResult.ignored:
+          break;
       }
     } else {
       _lastTapChangedCross = _engine.grid[pos.r][pos.c] != CellMark.cat;
@@ -118,7 +139,8 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
   }
 
   void _onCellDrag(MeowPos pos) {
-    if (_showWin || _catMode || _lastSwipedCell == pos) return;
+    if (_showWin || _engine.lost || _catMode || _lastSwipedCell == pos) return;
+    _resolveWrongCat();
     _lastSwipedCell = pos;
     _lastTapCell = null;
     _activeHint = null;
@@ -171,6 +193,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                 const _RuleRow(Icons.palette_rounded, MeowColors.lilac, 'In jeder Farbe genau 1 Katze'),
                 const _RuleRow(Icons.block_rounded, MeowColors.rose, 'Katzen dürfen sich nicht berühren\n(auch nicht diagonal!)'),
                 const _RuleRow(Icons.close_rounded, MeowColors.mint, 'Tippen = Kreuz\nDoppelt tippen = Katze'),
+                const _RuleRow(Icons.favorite_rounded, MeowColors.rose, 'Falsches Feld = 1 Herz weg\nDu hast 3 Herzen'),
                 const SizedBox(height: 16),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
@@ -198,6 +221,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
       _lastTapCell = null;
       _activeHint = null;
       _showWin = false;
+      _showFail = false;
     });
   }
 
@@ -209,6 +233,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
       listenable: widget.appState,
       builder: (context, _) {
         final conflicts = _engine.getConflicts();
+        final wrong = _engine.wrongCat;
         return Scaffold(
           backgroundColor: MeowColors.night,
           body: Stack(
@@ -245,7 +270,18 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                                         fontWeight: FontWeight.w900,
                                       ),
                                     ),
-                                    const SizedBox(height: 8),
+                                    const SizedBox(height: 6),
+                                    Semantics(
+                                      label: '${_engine.hearts} von ${MeowdokuEngine.maxHearts} Herzen',
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          for (var i = 0; i < MeowdokuEngine.maxHearts; i++)
+                                            MeowHeart(full: i < _engine.hearts),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
                                     // One paw per cat that still has to be found
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.center,
@@ -258,7 +294,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                                               painter: MeowPawPainter(
                                                 i >= _engine.catsPlaced
                                                     ? Colors.white.withValues(alpha: 0.18)
-                                                    : (conflicts.isNotEmpty ? MeowColors.rose : MeowColors.honey),
+                                                    : (wrong != null ? MeowColors.rose : MeowColors.honey),
                                               ),
                                             ),
                                           ),
@@ -389,6 +425,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                                                   activeHint: _activeHint,
                                                   placedAt: _placedAt,
                                                   wonAt: _wonAt,
+                                                  wrongAt: _wrongAt,
                                                 ),
                                               ),
                                             ),
@@ -396,10 +433,10 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                                         ),
                                       ),
                                     ),
-                                    if (_activeHint != null || conflicts.isNotEmpty)
+                                    if (_activeHint != null || wrong != null)
                                       Positioned(
-                                        top: _messageOnTop(conflicts) ? 8 : null,
-                                        bottom: _messageOnTop(conflicts) ? null : 8,
+                                        top: _messageOnTop ? 8 : null,
+                                        bottom: _messageOnTop ? null : 8,
                                         child: IgnorePointer(
                                           child: Container(
                                             constraints: BoxConstraints(maxWidth: size - 16),
@@ -408,7 +445,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                                               color: MeowColors.cream,
                                               borderRadius: BorderRadius.circular(22),
                                               border: Border.all(
-                                                color: (conflicts.isNotEmpty || (_activeHint?.isCorrection ?? false))
+                                                color: (wrong != null || (_activeHint?.isCorrection ?? false))
                                                     ? MeowColors.alert
                                                     : const Color(0xFFE0A21F),
                                                 width: 3,
@@ -418,10 +455,10 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                                               ],
                                             ),
                                             child: Text(
-                                              _activeHint?.message ?? _conflictLabel(conflicts.first.reason),
+                                              _activeHint?.message ?? _wrongLabel(conflicts),
                                               textAlign: TextAlign.center,
                                               style: TextStyle(
-                                                color: (conflicts.isNotEmpty || (_activeHint?.isCorrection ?? false))
+                                                color: (wrong != null || (_activeHint?.isCorrection ?? false))
                                                     ? const Color(0xFFB71F43)
                                                     : MeowColors.ink,
                                                 fontSize: 15,
@@ -449,7 +486,8 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                                 label: 'Tipp',
                                 color: MeowColors.honey,
                                 onTap: () {
-                                  if (_showWin) return;
+                                  if (_showWin || _engine.lost) return;
+                                  _resolveWrongCat();
                                   final h = _engine.getHint();
                                   widget.sound.playPowerUp();
                                   setState(() => _activeHint = h);
@@ -462,7 +500,9 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                                 color: MeowColors.sky,
                                 enabled: _engine.canUndo,
                                 onTap: () {
+                                  if (_engine.lost) return;
                                   _lastTapCell = null;
+                                  _resolveWrongCat();
                                   if (_engine.undo()) {
                                     widget.sound.playTap();
                                     setState(() => _activeHint = null);
@@ -489,7 +529,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                                             painter: MeowWindowPainter(
                                               skin: skin,
                                               clock: _clock,
-                                              worried: conflicts.isNotEmpty,
+                                              worried: wrong != null || _engine.lost,
                                               happy: _engine.won,
                                             ),
                                           ),
@@ -523,6 +563,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                   ),
                 ),
                 if (_showWin) _buildWinOverlay(context, skin),
+                if (_showFail) _buildFailOverlay(skin),
                 if (widget.appState.timerExpired) PlayTimerOverlay(appState: widget.appState),
               ],
             ),
@@ -532,14 +573,11 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
   }
 
   /// Keeps the speech bubble away from the cells it talks about.
-  bool _messageOnTop(List<MeowConflict> conflicts) {
-    final hint = _activeHint;
-    final rows = hint != null ? [hint.target.r] : [conflicts.first.a.r, conflicts.first.b.r];
-    return rows.contains(_engine.size - 1) && !rows.contains(0);
-  }
+  bool get _messageOnTop => (_activeHint?.target ?? _engine.wrongCat)?.r == _engine.size - 1;
 
-  String _conflictLabel(ConflictReason r) {
-    switch (r) {
+  String _wrongLabel(List<MeowConflict> conflicts) {
+    if (conflicts.isEmpty) return 'Hier wohnt keine Katze!';
+    switch (conflicts.first.reason) {
       case ConflictReason.sameRow:
         return '2 Katzen in derselben Zeile!';
       case ConflictReason.sameCol:
@@ -549,6 +587,74 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
       case ConflictReason.touching:
         return 'Katzen dürfen sich nicht berühren!';
     }
+  }
+
+  Widget _buildFailOverlay(MeowSkinId skin) {
+    return ColoredBox(
+      color: const Color(0x99120820),
+      child: SafeArea(
+        minimum: const EdgeInsets.all(8),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Container(
+              width: 440,
+              padding: const EdgeInsets.fromLTRB(26, 18, 26, 24),
+              decoration: BoxDecoration(
+                color: MeowColors.plum,
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(color: MeowColors.rose, width: 4),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 96,
+                    height: 96,
+                    child: CustomPaint(painter: MeowCatIconPainter(skin, sad: true, body: true)),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Alle Herzen weg!',
+                    style: TextStyle(color: MeowColors.rose, fontSize: 32, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Macht nichts – gleich klappt es!',
+                    style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: MeowButton(
+                          icon: Icons.map_rounded,
+                          label: 'Level-Karte',
+                          color: MeowColors.cream,
+                          onTap: () {
+                            widget.sound.playTap();
+                            Navigator.of(context).pop();
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: MeowButton(
+                          icon: Icons.refresh_rounded,
+                          label: 'Nochmal!',
+                          color: MeowColors.mint,
+                          onTap: _restart,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildWinOverlay(BuildContext context, MeowSkinId skin) {
