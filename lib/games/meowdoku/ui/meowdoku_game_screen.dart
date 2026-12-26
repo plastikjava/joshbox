@@ -170,7 +170,7 @@ class _MeowdokuGameScreenState extends State<MeowdokuGameScreen>
                 const _RuleRow(Icons.swap_vert_rounded, MeowColors.honey, 'In jeder Spalte genau 1 Katze'),
                 const _RuleRow(Icons.palette_rounded, MeowColors.lilac, 'In jeder Farbe genau 1 Katze'),
                 const _RuleRow(Icons.block_rounded, MeowColors.rose, 'Katzen dürfen sich nicht berühren\n(auch nicht diagonal!)'),
-                const _RuleRow(Icons.touch_app_rounded, MeowColors.mint, 'Tippen = Kreuz\nDoppelt tippen = Katze'),
+                const _RuleRow(Icons.close_rounded, MeowColors.mint, 'Tippen = Kreuz\nDoppelt tippen = Katze'),
                 const SizedBox(height: 16),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
