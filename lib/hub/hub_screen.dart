@@ -9,6 +9,10 @@ import '../core/widgets/avatar_widget.dart';
 import '../core/widgets/parental_gate_dialog.dart';
 import '../core/widgets/play_timer_overlay.dart';
 import '../core/widgets/update_dialog.dart';
+import '../games/balloon_gang/models/gang_levels.dart';
+import '../games/balloon_gang/models/gang_types.dart';
+import '../games/balloon_gang/rendering/gang_art.dart';
+import '../games/balloon_gang/ui/gang_level_map.dart';
 import '../games/block_blast/rendering/block_blast_painter.dart';
 import '../games/block_blast/ui/block_blast_level_map.dart';
 import '../games/candy_pop/models/candy_types.dart';
@@ -127,6 +131,18 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
         starsEarned: (state) => state.totalMonsterStars,
         maxStars: MonsterLevels.all.length * 3,
         progressBadge: (state) => 'Level ${state.monsterHighestUnlocked}/${MonsterLevels.all.length}',
+      ),
+      GameModule(
+        id: 'balloon_gang',
+        title: 'Ballon Bande',
+        subtitle: 'Helden bauen, Torte retten',
+        gradientColors: const [Color(0xFF55C9F5), Color(0xFF2379C9)],
+        glowColor: const Color(0xFF55C9F5),
+        previewBuilder: (size) => _GangPreview(size: size),
+        screenBuilder: (_, state, sound) => GangLevelMapScreen(appState: state, sound: sound),
+        starsEarned: (state) => state.totalBalloonStars,
+        maxStars: GangLevels.count * 3,
+        progressBadge: (state) => 'Level ${state.balloonHighestUnlocked}/${GangLevels.count}',
       ),
     ];
   }
@@ -344,23 +360,19 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
                                   },
                                 );
 
-                            // Tablets: two rows of three
+                            // Tablets: two rows; with an odd number the lower cards are wider
                             if (box.maxHeight >= 480) {
                               final perRow = (_games.length / 2).ceil();
                               return Column(
                                 children: [
-                                  for (var row = 0; row < 2; row++) ...[
+                                  for (final (row, games) in [_games.take(perRow), _games.skip(perRow)].indexed) ...[
                                     if (row > 0) const SizedBox(height: 18),
                                     Expanded(
                                       child: Row(
                                         children: [
-                                          for (var i = 0; i < perRow; i++) ...[
+                                          for (final (i, game) in games.indexed) ...[
                                             if (i > 0) const SizedBox(width: 18),
-                                            Expanded(
-                                              child: row * perRow + i < _games.length
-                                                  ? card(_games[row * perRow + i])
-                                                  : const SizedBox(),
-                                            ),
+                                            Expanded(child: card(game)),
                                           ],
                                         ],
                                       ),
@@ -967,6 +979,30 @@ class _BlockBlastPreviewPainter extends CustomPainter {
         willClearGlow: true,
       );
     }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _GangPreview extends StatelessWidget {
+  final double size;
+  const _GangPreview({required this.size});
+
+  @override
+  Widget build(BuildContext context) =>
+      SizedBox(width: size, height: size * 0.85, child: CustomPaint(painter: _GangPreviewPainter()));
+}
+
+class _GangPreviewPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    drawBalloon(canvas, BalloonKind.red, Offset(w * 0.16, h * 0.24), w * 0.12);
+    drawBalloon(canvas, BalloonKind.yellow, Offset(w * 0.5, h * 0.17), w * 0.12);
+    drawBalloon(canvas, BalloonKind.blue, Offset(w * 0.84, h * 0.26), w * 0.12);
+    drawGuard(canvas, GuardKind.octopus, Offset(w * 0.77, h * 0.72), w * 0.21);
+    drawGuard(canvas, GuardKind.hedgehog, Offset(w * 0.3, h * 0.7), w * 0.24);
   }
 
   @override

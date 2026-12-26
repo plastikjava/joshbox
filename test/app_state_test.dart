@@ -24,6 +24,10 @@ void main() {
     a.recordDashResult(5, 3, 77);
     a.recordDashEndlessScore(999);
     a.recordMonsterResult(7, 2, 88);
+    a.recordBalloonResult(3, 2, 66, 50);
+    a.recordBalloonResult(3, 0, 10, 5);
+    expect(a.buyBalloonUpgrade('hedgehog', 100), isFalse);
+    expect(a.buyBalloonUpgrade('hedgehog', 10), isTrue);
     a.recordCandyEndlessScore(1234);
     a.recordBlockClassicScore(4321);
     expect(a.buyOrSelectAvatar(AvatarId.robot), isTrue);
@@ -32,8 +36,13 @@ void main() {
     a.setBreakerDifficulty(BreakerDifficulty.turbo);
 
     final b = await _start();
-    expect(b.totalEarnedStars, 14);
-    expect(b.availableStars, 8);
+    expect(b.totalEarnedStars, 16);
+    expect(b.availableStars, 10);
+    expect(b.balloonLevelProgress(3).stars, 2);
+    expect(b.balloonLevelProgress(3).highScore, 66);
+    expect(b.balloonHighestUnlocked, 4);
+    expect(b.balloonGems, 45);
+    expect(b.balloonUpgrade('hedgehog'), 1);
     expect(b.monsterLevelProgress(7).highScore, 88);
     expect(b.monsterHighestUnlocked, 8);
     expect(b.dashLevelProgress(5).highScore, 77);

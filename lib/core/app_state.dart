@@ -89,6 +89,10 @@ class AppState extends ChangeNotifier {
   MonsterSkinId _selectedMonsterSkin = MonsterSkinId.fluffy;
   final Set<String> _unlockedMonsterSkins = {'fluffy'};
 
+  final Map<int, LevelProgress> _balloonProgress = {};
+  int _balloonGems = 0;
+  final Map<String, int> _balloonUpgrades = {}; // steps bought with gems
+
   // Unlock-all flag from Parent Zone
   bool _allLevelsUnlocked = false;
 
@@ -142,13 +146,15 @@ class AppState extends ChangeNotifier {
   int get totalBlockStars => _blockProgress.values.fold(0, (a, b) => a + b.stars);
   int get totalDashStars => _dashProgress.values.fold(0, (a, b) => a + b.stars);
   int get totalMonsterStars => _monsterProgress.values.fold(0, (a, b) => a + b.stars);
+  int get totalBalloonStars => _balloonProgress.values.fold(0, (a, b) => a + b.stars);
   int get totalEarnedStars =>
       totalCandyStars +
       totalBreakerStars +
       totalMeowStars +
       totalBlockStars +
       totalDashStars +
-      totalMonsterStars;
+      totalMonsterStars +
+      totalBalloonStars;
   int get availableStars => (totalEarnedStars - _spentStars).clamp(0, 99999);
 
   int get candyHighestUnlocked {
@@ -204,6 +210,23 @@ class AppState extends ChangeNotifier {
     }
     return (maxDone + 1).clamp(1, 30);
   }
+
+  int get balloonHighestUnlocked {
+    if (_allLevelsUnlocked) return 24;
+    var maxDone = 0;
+    for (final e in _balloonProgress.entries) {
+      if (e.value.stars > 0 && e.key > maxDone) maxDone = e.key;
+    }
+    return (maxDone + 1).clamp(1, 24);
+  }
+
+  int get balloonGems => _balloonGems;
+
+  /// How many steps of a permanent upgrade were bought.
+  int balloonUpgrade(String id) => _balloonUpgrades[id] ?? 0;
+
+  LevelProgress balloonLevelProgress(int level) =>
+      _balloonProgress[level] ?? const LevelProgress();
 
   LevelProgress monsterLevelProgress(int level) =>
       _monsterProgress[level] ?? const LevelProgress();
@@ -269,6 +292,13 @@ class AppState extends ChangeNotifier {
     _selectedMonsterSkin = MonsterSkinId.fromId(_read(data, 'monsterSkin', 'fluffy'));
     _unlockedMonsterSkins.addAll(_readStrings(data, 'unlockedMonsterSkins'));
     _loadProgress(data, 'monsterProgress', _monsterProgress);
+
+    _loadProgress(data, 'balloonProgress', _balloonProgress);
+    _balloonGems = _readInt(data, 'balloonGems');
+    final upgrades = _read<Map<String, dynamic>>(data, 'balloonUpgrades', const {});
+    for (final id in upgrades.keys) {
+      _balloonUpgrades[id] = _readInt(upgrades, id);
+    }
 
     _allLevelsUnlocked = _read(data, 'allUnlocked', false);
     _soundEnabled = _read(data, 'sound', true);
@@ -423,6 +453,27 @@ class AppState extends ChangeNotifier {
     _save();
     notifyListeners();
     return gained;
+  }
+
+  /// Saves a won or lost level (0 stars) together with the gems earned in it.
+  void recordBalloonResult(int level, int stars, int score, int gems) {
+    final prev = balloonLevelProgress(level);
+    _balloonProgress[level] = LevelProgress(
+      stars: stars > prev.stars ? stars : prev.stars,
+      highScore: score > prev.highScore ? score : prev.highScore,
+    );
+    _balloonGems += gems;
+    _save();
+    notifyListeners();
+  }
+
+  bool buyBalloonUpgrade(String id, int gems) {
+    if (_balloonGems < gems) return false;
+    _balloonGems -= gems;
+    _balloonUpgrades[id] = balloonUpgrade(id) + 1;
+    _save();
+    notifyListeners();
+    return true;
   }
 
   bool buyOrSelectAvatar(AvatarId avatar) {
@@ -592,6 +643,9 @@ class AppState extends ChangeNotifier {
       ..clear()
       ..add('fluffy');
     _monsterProgress.clear();
+    _balloonProgress.clear();
+    _balloonGems = 0;
+    _balloonUpgrades.clear();
     _dashProgress.clear();
     _dashEndlessHighScore = 0;
     _candyProgress.clear();
@@ -622,6 +676,9 @@ class AppState extends ChangeNotifier {
 
     final mbp = <String, dynamic>{};
     _monsterProgress.forEach((k, v) => mbp['$k'] = v.toJson());
+
+    final bgp = <String, dynamic>{};
+    _balloonProgress.forEach((k, v) => bgp['$k'] = v.toJson());
 
     final data = {
       'spentStars': _spentStars,
@@ -654,6 +711,9 @@ class AppState extends ChangeNotifier {
       'blockProgress': blp,
       'dashProgress': dp,
       'monsterProgress': mbp,
+      'balloonProgress': bgp,
+      'balloonGems': _balloonGems,
+      'balloonUpgrades': _balloonUpgrades,
     };
     _prefs?.setString(_storageKey, jsonEncode(data));
   }
