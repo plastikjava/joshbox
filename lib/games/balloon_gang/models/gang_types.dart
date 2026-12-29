@@ -7,7 +7,9 @@ enum GuardKind {
   penguin('penguin', 'Pingo', 'Macht Ballons langsam', 150, 3, ['Größerer Eiswind', 'Eis piekst', 'Alles gefriert']),
   chicken('chicken', 'Berta', 'Legt goldene Eier', 200, 5, ['Größere Eier', 'Riesige Eier', 'Diamant-Eier']),
   raccoon('raccoon', 'Rocco', 'Wirft große Farbbomben', 250, 8, ['Schneller werfen', 'Größerer Klecks', 'Mega-Bombe']),
-  owl('owl', 'Ula', 'Trifft ganz weit weg', 300, 12, ['Schneller Flug', 'Starke Federn', 'Super-Federn']);
+  elephant('elephant', 'Elli', 'Spritzt Ballons mit Wasser zurück', 220, 10, ['Größerer Platscher', 'Starker Strahl', 'Riesenwelle']),
+  owl('owl', 'Ula', 'Trifft ganz weit weg', 300, 12, ['Schneller Flug', 'Starke Federn', 'Super-Federn']),
+  sheep('sheep', 'Wolli', 'Blitze springen von Ballon zu Ballon', 280, 16, ['Springt weiter', 'Starker Blitz', 'Mega-Gewitter']);
 
   final String id;
   final String label;
@@ -39,6 +41,12 @@ class GuardStats {
   final double freezeTime;
   final int income;
 
+  /// How far balloons are washed back along the path.
+  final double push;
+
+  /// Balloons hit by one flash of lightning.
+  final int chain;
+
   const GuardStats._({
     required this.range,
     required this.cooldown,
@@ -49,6 +57,8 @@ class GuardStats {
     this.slowTime = 0,
     this.freezeTime = 0,
     this.income = 0,
+    this.push = 0,
+    this.chain = 0,
   });
 
   static int gemCost(int level) => _gemCosts[level - 1];
@@ -90,6 +100,19 @@ class GuardStats {
           cooldown: up(1, 1.7, 1.25) / fast,
           damage: up(3, 1, 3) + strong,
           splash: up(2, 1.15, 1.55),
+        ),
+      GuardKind.elephant => GuardStats._(
+          range: 2.7 + far,
+          cooldown: 1.6 / fast,
+          damage: up(3, 1, 4) + strong,
+          splash: up(1, 0.9, 1.35),
+          push: up(2, 1.2, 2.1),
+        ),
+      GuardKind.sheep => GuardStats._(
+          range: 2.9 + far,
+          cooldown: 1.5 / fast,
+          damage: up(2, 2, 4) + strong,
+          chain: up(3, up(1, 3, 5), 10),
         ),
       GuardKind.owl => GuardStats._(
           range: 6.5 + far,

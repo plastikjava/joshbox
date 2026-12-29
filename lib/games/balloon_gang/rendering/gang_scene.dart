@@ -1,10 +1,11 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../logic/gang_engine.dart';
+import '../models/gang_perks.dart';
 import '../models/gang_types.dart';
 import 'gang_art.dart';
 
-enum FxKind { bit, shred, star, ring, frost, splat, text, bang, egg, beam }
+enum FxKind { bit, shred, star, ring, frost, splat, text, bang, egg, beam, water, zap, perk }
 
 class GangFx {
   final FxKind kind;
@@ -16,8 +17,11 @@ class GangFx {
   final TextPainter? text;
   final int tier;
   final double turn;
+  final List<Offset> path;
+  final Perk? perk;
+  final GuardKind? guard;
   double age = 0;
-  GangFx(this.kind, this.pos, {this.velocity = Offset.zero, this.size = 0.1, this.life = 0.5, this.color = Colors.white, this.text, this.tier = 0, this.turn = 0});
+  GangFx(this.kind, this.pos, {this.velocity = Offset.zero, this.size = 0.1, this.life = 0.5, this.color = Colors.white, this.text, this.tier = 0, this.turn = 0, this.path = const [], this.perk, this.guard});
 
   double get t => (age / life).clamp(0.0, 1.0);
 }
@@ -107,6 +111,17 @@ class GangScene {
         }
       case GangEventKind.frost:
         fx.add(GangFx(FxKind.frost, at, size: e.size, life: 0.6 + e.tier * 0.1, tier: e.tier));
+      case GangEventKind.water:
+        final from = Offset(e.path.first.x, e.path.first.y);
+        // The jet leaves the raised trunk
+        final trunk = from + Offset(at.dx < from.dx ? -0.62 : 0.62, -0.25);
+        fx.add(GangFx(FxKind.water, at, size: e.size, life: 0.42, tier: e.tier, path: [trunk, at]));
+        _bits(at, const Color(0xFF6FD3FF), 5 + e.tier * 3, 3.5);
+      case GangEventKind.zap:
+        fx.add(GangFx(FxKind.zap, at, life: 0.32 + e.tier * 0.03, tier: e.tier, path: [
+          Offset(e.path.first.x, e.path.first.y - 0.62),
+          for (final p in e.path.skip(1)) Offset(p.x, p.y),
+        ]));
       case GangEventKind.egg:
         fx.add(GangFx(FxKind.egg, at, size: 0.2 + e.tier * 0.05, life: 0.9, tier: e.tier));
         _text(at - const Offset(0, 1.0), '+${e.amount}', kCoinColor);
@@ -142,5 +157,11 @@ class GangScene {
     final o = Offset(g.pos.x, g.pos.y);
     fx.add(GangFx(FxKind.beam, o, life: 0.9, tier: g.tier));
     _bits(o, const Color(0xFFFFE14D), 8 + g.tier * 6, 4, kind: FxKind.star);
+    // Pictures of everything that just got better
+    final gains = PerkStep.ofTier(g.kind, g.tier - 1, g.level);
+    for (final (i, step) in gains.indexed) {
+      final x = (o.dx + (i - (gains.length - 1) / 2) * 1.25).clamp(0.7, GangEngine.width - 0.7);
+      fx.add(GangFx(FxKind.perk, Offset(x, max(1.9, o.dy - 0.9)), velocity: const Offset(0, -0.4), life: 2, perk: step.perk, guard: g.kind));
+    }
   }
 }

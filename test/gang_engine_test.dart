@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joshbox/games/balloon_gang/logic/gang_engine.dart';
 import 'package:joshbox/games/balloon_gang/models/gang_levels.dart';
+import 'package:joshbox/games/balloon_gang/models/gang_perks.dart';
 import 'package:joshbox/games/balloon_gang/models/gang_types.dart';
 
 /// Plays a level like a child that puts heroes on random places near the path.
@@ -92,7 +93,7 @@ void main() {
   test('permanent levels and upgrades never make a hero weaker', () {
     for (final kind in GuardKind.values) {
       double power(GuardStats s) =>
-          (s.damage + s.slowTime + s.freezeTime + s.income) * s.shots * s.pierce * (1 + s.splash) * s.range / s.cooldown;
+          (s.damage + s.slowTime + s.freezeTime + s.income) * s.shots * s.pierce * (1 + s.splash) * (1 + s.push) * (1 + s.chain) * s.range / s.cooldown;
       for (var level = 1; level < GuardStats.maxLevel; level++) {
         expect(power(GuardStats.of(kind, 0, level + 1)), greaterThan(power(GuardStats.of(kind, 0, level))));
       }
@@ -100,6 +101,54 @@ void main() {
         expect(power(GuardStats.of(kind, tier + 1, 1)), greaterThan(power(GuardStats.of(kind, tier, 1))));
       }
     }
+  });
+
+  test('every upgrade can be shown as pictures', () {
+    for (final kind in GuardKind.values) {
+      for (var tier = 0; tier < GuardKind.maxTier; tier++) {
+        final steps = PerkStep.ofTier(kind, tier, 1);
+        expect(steps.length, inInclusiveRange(1, 2), reason: '$kind tier $tier');
+        expect(steps.every((s) => s.now >= 0 && s.next <= 1.001), isTrue);
+      }
+      for (var level = 1; level < GuardStats.maxLevel; level++) {
+        final steps = PerkStep.ofLevel(kind, level);
+        expect(steps.length, lessThanOrEqualTo(4));
+        expect(steps.any((s) => s.grows), isTrue, reason: '$kind level $level');
+      }
+    }
+  });
+
+  test('Elli washes balloons back, but they still get on', () {
+    final e = GangEngine(GangLevels.all.first, const Loadout(guards: {GuardKind.elephant: 1}));
+    e.coins = 10000;
+    for (var i = 0; i < 12; i++) {
+      final spot = e.findPlace(e.track.at(3.0 + i));
+      if (spot != null) e.place(GuardKind.elephant, spot);
+    }
+    e.startWave();
+    e.balloons.add(Balloon(BalloonKind.stone, 100000, 3, e.track.at(3)));
+    var washed = false, last = 3.0;
+    for (var t = 0; t < 3000 && e.hearts == e.loadout.startHearts; t++) {
+      e.update(1 / 30);
+      final stone = e.balloons.where((b) => b.kind == BalloonKind.stone).firstOrNull;
+      if (stone != null) {
+        washed |= stone.distance < last - 0.3;
+        last = stone.distance;
+      }
+    }
+    expect(washed, isTrue);
+    expect(e.hearts, lessThan(e.loadout.startHearts));
+  });
+
+  test('the lightning of Wolli jumps to several balloons', () {
+    final e = GangEngine(GangLevels.all.first, const Loadout(guards: {GuardKind.sheep: 1}));
+    e.coins = 10000;
+    e.place(GuardKind.sheep, e.findPlace(e.track.at(4))!);
+    e.startWave();
+    e.balloons.addAll([for (var i = 0; i < 6; i++) Balloon(BalloonKind.red, 1, 3.0 + i * 0.5, e.track.at(3.0 + i * 0.5))]);
+    final zap = e.update(0.05).firstWhere((x) => x.kind == GangEventKind.zap);
+    expect(zap.path, hasLength(4)); // the hero and three balloons
+    expect(e.pops, 3);
   });
 
   test('placing, upgrading and selling follow the coins', () {

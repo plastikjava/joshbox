@@ -7,10 +7,12 @@ import '../../../core/widgets/play_timer_overlay.dart';
 import '../../dino_dash/ui/dash_widgets.dart';
 import '../logic/gang_engine.dart';
 import '../models/gang_levels.dart';
+import '../models/gang_perks.dart';
 import '../models/gang_types.dart';
 import '../rendering/gang_art.dart';
 import '../rendering/gang_ground.dart';
 import '../rendering/gang_painter.dart';
+import '../rendering/gang_perk_icons.dart';
 import '../rendering/gang_scene.dart';
 import '../rendering/gang_sprites.dart';
 import 'gang_team_screen.dart';
@@ -38,7 +40,9 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
     6: 'Neu: Berta legt Münzen. Achtung, am Ende kommt ein Zeppelin!',
     7: 'Mit Diamanten werden deine Helden für immer stärker!',
     9: 'Neu: Rocco trifft viele Ballons auf einmal!',
+    11: 'Neu: Elli spritzt Ballons mit Wasser zurück!',
     13: 'Neu: Ula trifft auch ganz weit weg!',
+    17: 'Neu: Wolli macht Blitze, die von Ballon zu Ballon springen!',
   };
 
   late GangEngine _engine;
@@ -144,7 +148,7 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
         s.hapticHeavy();
       case GangEventKind.won || GangEventKind.lost:
         _finish();
-      case GangEventKind.crack || GangEventKind.shoot || GangEventKind.frost:
+      case GangEventKind.crack || GangEventKind.shoot || GangEventKind.frost || GangEventKind.water || GangEventKind.zap:
         break;
     }
   }
@@ -533,9 +537,15 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
                               widget.sound.playTap();
                               setState(() => _fast = !_fast);
                             },
-                            child: Text(
-                              _fast ? 'Turbo an' : 'Turbo',
-                              style: const TextStyle(color: kDashInk, fontSize: 21, fontWeight: FontWeight.w900),
+                            child: Row(
+                              children: [
+                                const SizedBox.square(dimension: 34, child: CustomPaint(painter: PerkPainter(Perk.faster))),
+                                const SizedBox(width: 6),
+                                Text(
+                                  _fast ? 'Turbo an' : 'Turbo',
+                                  style: const TextStyle(color: kDashInk, fontSize: 21, fontWeight: FontWeight.w900),
+                                ),
+                              ],
                             ),
                           ),
                   ),
@@ -587,16 +597,24 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
     );
   }
 
-  Widget _palette() => Column(
-        children: [
-          for (var row = 0; row < 3; row++)
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [for (final k in GuardKind.values.skip(row * 2).take(2)) Expanded(child: _paletteTile(k))],
-              ),
-            ),
-        ],
+  Widget _palette() => LayoutBuilder(
+        builder: (context, box) {
+          final columns = box.maxWidth > box.maxHeight ? 3 : 2;
+          return Column(
+            children: [
+              for (var i = 0; i < GuardKind.values.length; i += columns)
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var k = i; k < i + columns; k++)
+                        Expanded(child: k < GuardKind.values.length ? _paletteTile(GuardKind.values[k]) : const SizedBox()),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        },
       );
 
   Widget _paletteTile(GuardKind kind) {
@@ -646,8 +664,8 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
                       ),
                     ]
                   : [
-                      SizedBox.square(dimension: 72, child: CustomPaint(painter: GuardPainter(kind, level: level))),
-                      GangCount(GangIcon.coin, '${kind.cost}', size: flat ? 24 : 19),
+                      GuardPortrait(kind, level: level, size: 76),
+                      GangCount(GangIcon.coin, '${kind.cost}', size: flat ? 24 : 22),
                     ];
               return Opacity(
                 opacity: level == null || enough ? 1 : 0.55,
@@ -759,11 +777,23 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          full ? 'Super stark!' : guard.kind.tierNames[guard.tier],
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF6E5E8C), fontSize: 17, height: 1.15, fontWeight: FontWeight.w800),
-        ),
+        if (full)
+          const Text(
+            'Super stark!',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Color(0xFF6E5E8C), fontSize: 17, height: 1.15, fontWeight: FontWeight.w800),
+          )
+        else
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (final step in PerkStep.ofTier(guard.kind, guard.tier, guard.level))
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: PerkGain(step, kind: guard.kind, clock: _preview),
+                ),
+            ],
+          ),
         const SizedBox(height: 6),
         if (!full)
           SizedBox(
@@ -913,7 +943,7 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
             decoration: BoxDecoration(color: const Color(0xFFFFF1C2), borderRadius: BorderRadius.circular(22)),
             child: Row(
               children: [
-                SizedBox.square(dimension: 84, child: CustomPaint(painter: GuardPainter(kind))),
+                GuardPortrait(kind, size: 92),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(

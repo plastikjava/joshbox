@@ -3,6 +3,7 @@ import '../../../core/app_state.dart';
 import '../../../core/sound_service.dart';
 import '../../../core/widgets/play_timer_overlay.dart';
 import '../../dino_dash/ui/dash_widgets.dart';
+import '../models/gang_perks.dart';
 import '../models/gang_types.dart';
 import '../rendering/gang_art.dart';
 import 'gang_widgets.dart';
@@ -22,20 +23,17 @@ class GangTeamScreen extends StatelessWidget {
     }
   }
 
-  static String _nextGuardStep(GuardKind kind, int level) {
-    if (level >= GuardStats.maxLevel) return 'Super-Held!';
-    if (kind == GuardKind.chicken) return 'Nächste Stufe: mehr Münzen';
-    if (level + 1 == 5 || level + 1 == GuardStats.maxLevel) return 'Nächste Stufe: extra stark!';
-    return kind == GuardKind.penguin ? 'Nächste Stufe: länger kalt' : 'Nächste Stufe: schneller und weiter';
-  }
-
-  static String _teamValue(TeamUpgrade upgrade, int level) {
-    final loadout = Loadout(coins: level, hearts: level, confetti: level);
-    return switch (upgrade) {
-      TeamUpgrade.coins => '${loadout.startCoins} Münzen',
-      TeamUpgrade.hearts => '${loadout.startHearts} Herzen',
-      TeamUpgrade.confetti => 'Kraft ${loadout.confettiDamage}',
-    };
+  static List<PerkStep> _teamSteps(TeamUpgrade upgrade, int level) {
+    double share(int l) => 0.2 + 0.8 * l / TeamUpgrade.maxLevel;
+    final next = level < TeamUpgrade.maxLevel ? level + 1 : level;
+    return [
+      for (final perk in switch (upgrade) {
+        TeamUpgrade.coins => const [Perk.coins],
+        TeamUpgrade.hearts => const [Perk.hearts],
+        TeamUpgrade.confetti => const [Perk.stronger, Perk.faster],
+      })
+        PerkStep(perk, share(level), share(next)),
+    ];
   }
 
   @override
@@ -82,12 +80,13 @@ class GangTeamScreen extends StatelessWidget {
                         child: LayoutBuilder(
                           builder: (context, box) {
                             final height = ((box.maxHeight - 42) / 3).clamp(158.0, 230.0);
+                            final columns = box.maxWidth >= 1000 ? 4 : 3;
+                            final guards = [for (final k in GuardKind.values) _guard(k)];
                             return ListView(
                               padding: const EdgeInsets.only(bottom: 12),
                               children: [
                                 for (final row in [
-                                  [for (final k in GuardKind.values.take(3)) _guard(k)],
-                                  [for (final k in GuardKind.values.skip(3)) _guard(k)],
+                                  for (var i = 0; i < guards.length; i += columns) guards.skip(i).take(columns).toList(),
                                   [for (final t in TeamUpgrade.values) _team(t)],
                                 ])
                                   Padding(
@@ -127,9 +126,9 @@ class GangTeamScreen extends StatelessWidget {
     if (!appState.guardUnlocked(kind)) {
       return _card(
         color: const Color(0xFFD9E6EE),
-        picture: Opacity(opacity: 0.35, child: CustomPaint(painter: GuardPainter(kind))),
+        picture: Opacity(opacity: 0.45, child: Center(child: GuardPortrait(kind, size: 92))),
         title: kind.label,
-        text: kind.description,
+        info: _text(kind.description),
         steps: 0,
         maxSteps: 0,
         action: FittedBox(fit: BoxFit.scaleDown, child: GangCount(GangIcon.cake, 'Schaffe Level ${kind.unlockAfter}', size: 16)),
@@ -138,9 +137,9 @@ class GangTeamScreen extends StatelessWidget {
     final cost = level < GuardStats.maxLevel ? GuardStats.gemCost(level) : null;
     return _card(
       color: Colors.white,
-      picture: CustomPaint(painter: GuardPainter(kind, level: level)),
+      picture: Center(child: GuardPortrait(kind, level: level, size: 92)),
       title: '${kind.label} · Stufe $level',
-      text: '${kind.description}\n${_nextGuardStep(kind, level)}',
+      info: _perks(PerkStep.ofLevel(kind, level), kind),
       steps: level,
       maxSteps: GuardStats.maxLevel,
       action: _buyButton(kind.id, kind.label, cost),
@@ -150,7 +149,6 @@ class GangTeamScreen extends StatelessWidget {
   Widget _team(TeamUpgrade upgrade) {
     final level = appState.teamLevel(upgrade);
     final cost = level < TeamUpgrade.maxLevel ? TeamUpgrade.gemCost(level) : null;
-    final now = _teamValue(upgrade, level);
     return _card(
       color: const Color(0xFFFFF6DD),
       picture: CustomPaint(
@@ -161,7 +159,7 @@ class GangTeamScreen extends StatelessWidget {
         }),
       ),
       title: upgrade.label,
-      text: '${upgrade.description}\n${cost == null ? now : '$now, dann ${_teamValue(upgrade, level + 1)}'}',
+      info: _perks(_teamSteps(upgrade, level), null),
       steps: level,
       maxSteps: TeamUpgrade.maxLevel,
       action: _buyButton(upgrade.id, upgrade.label, cost),
@@ -186,11 +184,39 @@ class GangTeamScreen extends StatelessWidget {
     );
   }
 
+  Widget _text(String text) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: SizedBox(
+          width: 232,
+          child: Text(
+            text,
+            style: const TextStyle(color: Color(0xFF6E5E8C), fontSize: 15, height: 1.2, fontWeight: FontWeight.w700),
+          ),
+        ),
+      );
+
+  /// Pictures with bars; green is what the next step adds.
+  Widget _perks(List<PerkStep> steps, GuardKind? kind) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Container(
+          width: 226,
+          padding: const EdgeInsets.only(top: 5, bottom: 2),
+          child: Wrap(
+            alignment: kind == null ? WrapAlignment.start : WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 3,
+            children: [for (final step in steps) SizedBox(width: 108, child: PerkRow(step, kind: kind))],
+          ),
+        ),
+      );
+
   Widget _card({
     required Color color,
     required Widget picture,
     required String title,
-    required String text,
+    required Widget info,
     required int steps,
     required int maxSteps,
     required Widget action,
@@ -202,65 +228,84 @@ class GangTeamScreen extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: kDashInk, width: 4),
       ),
-      child: FittedBox(
-        child: SizedBox(
-          width: 360,
-          height: 160,
-          child: Row(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final name = FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(title, style: const TextStyle(color: kDashInk, fontSize: 22, height: 1.15, fontWeight: FontWeight.w900)),
+          );
+          final progress = Row(
             children: [
-              SizedBox(width: 112, height: 130, child: picture),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(title, style: const TextStyle(color: kDashInk, fontSize: 22, height: 1.15, fontWeight: FontWeight.w900)),
+              for (var i = 0; i < maxSteps; i++)
+                Expanded(
+                  child: Container(
+                    height: 11,
+                    margin: const EdgeInsets.only(right: 3),
+                    decoration: BoxDecoration(
+                      color: i < steps ? const Color(0xFFFFB51E) : const Color(0xFFE0DAEA),
+                      borderRadius: BorderRadius.circular(5),
                     ),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: SizedBox(
-                            width: 232,
-                            child: Text(
-                              text,
-                              style: const TextStyle(color: Color(0xFF6E5E8C), fontSize: 15, height: 1.2, fontWeight: FontWeight.w700),
+                  ),
+                ),
+            ],
+          );
+          // Narrow cards use their height and put the pictures below the hero
+          if (box.maxWidth < box.maxHeight * 1.65) {
+            return FittedBox(
+              child: SizedBox(
+                width: 290,
+                height: 220,
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: 88,
+                      child: Row(
+                        children: [
+                          SizedBox(width: 112, child: FittedBox(child: SizedBox(width: 112, height: 100, child: picture))),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [name, const SizedBox(height: 10), progress],
                             ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
-                    if (maxSteps > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
-                          children: [
-                            for (var i = 0; i < maxSteps; i++)
-                              Expanded(
-                                child: Container(
-                                  height: 11,
-                                  margin: const EdgeInsets.only(right: 3),
-                                  decoration: BoxDecoration(
-                                    color: i < steps ? const Color(0xFFFFB51E) : const Color(0xFFE0DAEA),
-                                    borderRadius: BorderRadius.circular(5),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
+                    Expanded(child: Center(child: info)),
+                    const SizedBox(height: 4),
                     action,
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
+            );
+          }
+          return FittedBox(
+            child: SizedBox(
+              width: 360,
+              height: 166,
+              child: Row(
+                children: [
+                  SizedBox(width: 112, height: 130, child: picture),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        name,
+                        Expanded(child: Align(alignment: Alignment.centerLeft, child: info)),
+                        if (maxSteps > 0) Padding(padding: const EdgeInsets.only(bottom: 6), child: progress),
+                        action,
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

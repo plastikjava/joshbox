@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../core/app_state.dart';
 import '../../dino_dash/ui/dash_widgets.dart';
+import '../models/gang_perks.dart';
 import '../models/gang_types.dart';
 import '../rendering/gang_art.dart';
+import '../rendering/gang_perk_icons.dart';
 
 /// Connects the saved upgrades with the rules of the game.
 extension GangProgress on AppState {
@@ -71,6 +73,78 @@ class GangButton extends StatelessWidget {
             alignment: Alignment.center,
             child: FittedBox(fit: BoxFit.scaleDown, child: child),
           ),
+        ),
+      );
+}
+
+/// Hero with a small picture of what it is best at.
+class GuardPortrait extends StatelessWidget {
+  final GuardKind kind;
+  final int level;
+  final double size;
+  const GuardPortrait(this.kind, {super.key, this.level = 1, required this.size});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: size * 1.2,
+        height: size,
+        child: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              bottom: 0,
+              width: size * 0.96,
+              height: size * 0.96,
+              child: CustomPaint(painter: GuardPainter(kind, level: level)),
+            ),
+            Positioned(
+              right: 0,
+              top: 0,
+              width: size * 0.44,
+              height: size * 0.44,
+              child: CustomPaint(painter: PerkPainter(Perk.signature(kind), kind: kind)),
+            ),
+          ],
+        ),
+      );
+}
+
+/// Big picture of an improvement with a bar below that shows how much it adds.
+class PerkGain extends StatelessWidget {
+  final PerkStep step;
+  final GuardKind kind;
+  final Animation<double>? clock;
+  const PerkGain(this.step, {super.key, required this.kind, this.clock});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: step.perk.label,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(dimension: 58, child: CustomPaint(painter: PerkPainter(step.perk, kind: kind, grows: true, clock: clock))),
+            const SizedBox(height: 4),
+            SizedBox(width: 58, height: 13, child: CustomPaint(painter: PerkBarPainter(step.now, step.next, clock: clock))),
+          ],
+        ),
+      );
+}
+
+/// Small picture and bar side by side.
+class PerkRow extends StatelessWidget {
+  final PerkStep step;
+  final GuardKind? kind;
+  const PerkRow(this.step, {super.key, this.kind});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: step.perk.label,
+        child: Row(
+          children: [
+            SizedBox.square(dimension: 34, child: CustomPaint(painter: PerkPainter(step.perk, kind: kind, grows: step.grows))),
+            const SizedBox(width: 6),
+            Expanded(child: SizedBox(height: 14, child: CustomPaint(painter: PerkBarPainter(step.now, step.next)))),
+          ],
         ),
       );
 }

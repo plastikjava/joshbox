@@ -37,6 +37,8 @@ void drawGuard(
     GuardKind.penguin => _ice,
     GuardKind.chicken => const Color(0xFF8DEBFF),
     GuardKind.raccoon => const Color(0xFFFF8AD0),
+    GuardKind.elephant => const Color(0xFF6BD8FF),
+    GuardKind.sheep => const Color(0xFFC9A2FF),
     _ => const Color(0xFFFFE27A),
     });
   }
@@ -59,6 +61,10 @@ void drawGuard(
       hero.raccoon();
     case GuardKind.owl:
       hero.owl();
+    case GuardKind.elephant:
+      hero.elephant();
+    case GuardKind.sheep:
+      hero.sheep();
   }
   canvas.restore();
 
@@ -552,5 +558,168 @@ class _Hero {
         }
       }
     });
+  }
+
+  // --- Elli: lifts her trunk and splashes -----------------------------------
+
+  void elephant() {
+    final skin = const [Color(0xFF9DB4D6), Color(0xFF9DB4D6), Color(0xFF9DB4D6), Color(0xFF45B7E8)][tier];
+    const water = Color(0xFF4CC4FA);
+    if (tier >= 3) {
+      // Two fountains
+      for (final side in const [-1.0, 1.0]) {
+        final jet = Path()
+          ..moveTo(side * 0.4, 0.2)
+          ..quadraticBezierTo(side * 0.75, -1.5, side * 1.25, -0.35);
+        canvas.drawPath(jet, line(shade(water, 0.35), 0.24));
+        canvas.drawPath(jet, line(water, 0.16));
+        canvas.drawPath(jet, line(const Color(0xCCFFFFFF), 0.05));
+        at(canvas, side * 1.25, -0.2 + sin(time * 6 + side) * 0.1, () => ball(canvas, 0, 0, 0.11, 0.14, water, edge: 0.04));
+      }
+    }
+    for (final side in const [-1.0, 1.0]) {
+      ball(canvas, side * 0.32, 0.76, 0.24, 0.2, shade(skin, 0.1));
+      for (final dx in const [-0.1, 0.02, 0.14]) {
+        canvas.drawCircle(Offset(side * 0.32 + dx, 0.88), 0.045, fill(Colors.white));
+      }
+    }
+    ball(canvas, 0, 0.4, 0.56, 0.46, skin);
+    if (tier >= 1) {
+      // Swim ring
+      const ring = Rect.fromLTRB(-0.72, 0.36, 0.72, 0.8);
+      canvas.drawOval(ring, line(kGangInk, 0.3));
+      canvas.drawOval(ring, line(tier == 3 ? _gold : _red, 0.21));
+      for (final a in const [0.35, 1.2, 1.95, 2.8]) {
+        canvas.drawArc(ring, a, 0.28, false, line(Colors.white, 0.18));
+      }
+    }
+    // Ears flap
+    for (final side in const [-1.0, 1.0]) {
+      at(canvas, side * 0.5, -0.25, () {
+        ball(canvas, side * 0.36, 0, 0.42, 0.5, skin);
+        ball(canvas, side * 0.38, 0.03, 0.27, 0.34, const Color(0xFFFFB9CB), edge: 0);
+      }, turn: side * (sin(time * 3) * 0.09 - punch * 0.45));
+    }
+    ball(canvas, 0, -0.22, 0.64, 0.6, skin);
+    eyes(-0.26, 0.28, 0.18, iris: const Color(0xFF2F7BD8));
+    cheeks(-0.0, 0.44);
+
+    // The trunk swings up during a shot
+    final tip = Offset.lerp(const Offset(0.5, 0.42), const Offset(1.12, -0.42), punch)!;
+    final trunk = Path()
+      ..moveTo(0, -0.04)
+      ..cubicTo(0.0, 0.5 - punch * 0.1, 0.36 + punch * 0.3, 0.72 - punch * 0.4, tip.dx, tip.dy);
+    canvas.drawPath(trunk, line(shade(skin, 0.6), 0.37));
+    canvas.drawPath(trunk, line(skin, 0.27));
+    canvas.drawPath(trunk.shift(const Offset(-0.03, -0.05)), line(tint(skin, 0.4), 0.07));
+    if (tier >= 2) {
+      ball(canvas, tip.dx, tip.dy, 0.23, 0.2, _gold);
+      canvas.drawOval(Rect.fromCenter(center: tip, width: 0.22, height: 0.18), fill(const Color(0xFF24507A)));
+    } else {
+      canvas.drawCircle(tip, 0.08, fill(shade(skin, 0.5)));
+    }
+    if (punch > 0.3) glow(canvas, tip, 0.42, 0.42, const Color(0xCCBFEFFF));
+
+    if (tier == 1) {
+      // Bathing cap with a flower
+      solid(canvas, Path()..moveTo(-0.54, -0.5)..quadraticBezierTo(-0.46, -1.0, 0, -1.0)..quadraticBezierTo(0.46, -1.0, 0.54, -0.5)..quadraticBezierTo(0, -0.74, -0.54, -0.5)..close(), const Color(0xFFFFD84A));
+      canvas.drawPath(starPath(const Offset(0.3, -0.8), 0.18, inner: 0.7), fill(const Color(0xFFFF6BB5)));
+      canvas.drawCircle(const Offset(0.3, -0.8), 0.06, fill(Colors.white));
+    } else if (tier == 2) {
+      // Fire helmet
+      solid(canvas, Path()..moveTo(-0.5, -0.56)..quadraticBezierTo(-0.46, -1.12, 0, -1.12)..quadraticBezierTo(0.46, -1.12, 0.5, -0.56)..close(), _red);
+      ball(canvas, 0, -0.56, 0.7, 0.14, shade(_red, 0.12));
+      solid(canvas, starPath(const Offset(0, -0.8), 0.2), _gold, edge: 0.04);
+    } else if (tier >= 3) {
+      crown(-0.72, _gold);
+      ball(canvas, 0, -1.28, 0.1, 0.13, water, edge: 0.04);
+    }
+  }
+
+  // --- Wolli: his wool puffs up and crackles ---------------------------------
+
+  void sheep() {
+    final wool = const [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0xFFA9B6D6), Color(0xFF8A63E8)][tier];
+    const face = Color(0xFF5A4A6E);
+    const spark = Color(0xFFFFE94F);
+    if (punch > 0.15) glow(canvas, Offset.zero, 1.6, 1.45, const Color(0xCCFFF3A0));
+    for (final side in const [-1.0, 1.0]) {
+      bar(canvas, Rect.fromCenter(center: Offset(side * 0.3, 0.76), width: 0.22, height: 0.34), 0.08, face);
+    }
+    at(canvas, 0, 0.1, () {
+      // Outline first, so that the curls melt together
+      final curls = [
+        for (var i = 0; i < 10; i++)
+          (Offset(cos(i * pi / 5) * 0.62, sin(i * pi / 5) * 0.52 + 0.04), 0.27 + (i % 3) * 0.02),
+      ];
+      for (final (o, r) in curls) {
+        canvas.drawCircle(o, r + 0.055, fill(shade(wool, 0.62)));
+      }
+      for (final (o, r) in curls) {
+        ball(canvas, o.dx, o.dy, r, r, wool, edge: 0);
+      }
+      ball(canvas, 0, 0.02, 0.66, 0.56, wool, edge: 0);
+      for (final (x, y) in const [(-0.5, 0.3), (0.52, 0.32), (-0.05, 0.5)]) {
+        canvas.drawArc(Rect.fromCircle(center: Offset(x, y), radius: 0.12), 0.4, 3.6, false, line(shade(wool, 0.22), 0.045));
+      }
+    }, sx: 1 + punch * 0.16);
+
+    // Ears and face
+    for (final side in const [-1.0, 1.0]) {
+      at(canvas, side * 0.42, -0.24, () => ball(canvas, side * 0.2, 0, 0.24, 0.12, face), turn: side * (0.35 - punch * 0.6));
+    }
+    ball(canvas, 0, -0.1, 0.46, 0.5, face);
+    eyes(-0.18, 0.2, 0.17, iris: tier >= 3 ? const Color(0xFFB06BFF) : const Color(0xFF3B9E5B));
+    cheeks(0.1, 0.3);
+    ball(canvas, 0, 0.12, 0.09, 0.06, const Color(0xFFFFA3B5), edge: 0);
+    canvas.drawArc(Rect.fromCenter(center: const Offset(0, 0.2), width: 0.22, height: 0.16), 0.25, pi - 0.5, false, line(Colors.white, 0.045));
+    // Curly fringe
+    for (final (x, y, r) in const [(-0.26, -0.56, 0.2), (0.26, -0.56, 0.2), (0.0, -0.66, 0.25)]) {
+      ball(canvas, x, y, r, r * 0.9, wool, edge: 0.05);
+    }
+
+    if (tier == 1 || tier == 2) {
+      // Antennas
+      for (final side in const [-1.0, 1.0]) {
+        canvas.drawLine(Offset(side * 0.16, -0.78), Offset(side * 0.36, -1.14), line(kGangInk, 0.09));
+        glow(canvas, Offset(side * 0.37, -1.18), 0.3, 0.3, const Color(0xAAFFE94F));
+        ball(canvas, side * 0.37, -1.18, 0.13, 0.13, spark, edge: 0.045);
+      }
+      if (punch > 0.2) _bolt(const Offset(-0.34, -1.18), const Offset(0.34, -1.18), 0.09);
+    }
+    if (tier >= 3) {
+      // Horns made of lightning
+      for (final side in const [-1.0, 1.0]) {
+        at(canvas, side * 0.3, -0.7, () {
+          solid(canvas, polygon(const [Offset(-0.12, 0.1), Offset(0.12, -0.3), Offset(0.02, -0.32), Offset(0.34, -0.82), Offset(0.3, -0.42), Offset(0.42, -0.42), Offset(0.12, 0.12)]), _gold, edge: 0.05);
+        }, sx: side, sy: 1);
+      }
+    }
+    if (tier >= 2) {
+      // Little flashes all over the wool
+      for (final (x, y, turn) in const [(-0.74, 0.2, 0.3), (0.74, 0.14, -0.3), (-0.42, 0.52, -0.2), (0.44, 0.54, 0.2)]) {
+        if (tier == 2 && y > 0.5) continue;
+        at(canvas, x, y, () => solid(canvas, _flash, spark, edge: 0.16), turn: turn, sx: 0.19 + sin(time * 6 + x * 5) * 0.02);
+      }
+    }
+    if (punch > 0.15) {
+      for (var i = 0; i < 4 + tier * 2; i++) {
+        final a = i * 2 * pi / (4 + tier * 2) + 0.4;
+        _bolt(Offset(cos(a) * 0.82, sin(a) * 0.72), Offset(cos(a) * (0.9 + punch * 0.4), sin(a) * (0.8 + punch * 0.36)), 0.07);
+      }
+    }
+  }
+
+  static final Path _flash = polygon(const [Offset(0.3, -1), Offset(-0.6, 0.15), Offset(-0.05, 0.15), Offset(-0.3, 1), Offset(0.6, -0.2), Offset(0.05, -0.2)]);
+
+  void _bolt(Offset a, Offset b, double w) {
+    final d = b - a, side = Offset(-d.dy, d.dx) * 0.22;
+    final path = Path()
+      ..moveTo(a.dx, a.dy)
+      ..lineTo(a.dx + d.dx * 0.35 + side.dx, a.dy + d.dy * 0.35 + side.dy)
+      ..lineTo(a.dx + d.dx * 0.62 - side.dx, a.dy + d.dy * 0.62 - side.dy)
+      ..lineTo(b.dx, b.dy);
+    canvas.drawPath(path, line(const Color(0xFF7A3FE0), w * 2));
+    canvas.drawPath(path, line(const Color(0xFFFFF27A), w));
   }
 }

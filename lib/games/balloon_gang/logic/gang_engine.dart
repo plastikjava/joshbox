@@ -5,7 +5,7 @@ import 'gang_track.dart';
 
 enum GangPhase { build, wave, won, lost }
 
-enum GangEventKind { pop, crack, shoot, boom, frost, egg, leak, waveDone, confetti, won, lost }
+enum GangEventKind { pop, crack, shoot, boom, frost, water, zap, egg, leak, waveDone, confetti, won, lost }
 
 /// Something that happened and wants a sound or an effect.
 class GangEvent {
@@ -16,7 +16,10 @@ class GangEvent {
   final BalloonKind? balloon;
   final GuardKind? guard;
   final int tier;
-  const GangEvent(this.kind, this.at, {this.size = 0, this.amount = 0, this.balloon, this.guard, this.tier = 0});
+
+  /// Way of a water jet or a flash, starting at the hero.
+  final List<Point<double>> path;
+  const GangEvent(this.kind, this.at, {this.size = 0, this.amount = 0, this.balloon, this.guard, this.tier = 0, this.path = const []});
 }
 
 class Balloon {
@@ -26,6 +29,9 @@ class Balloon {
   double distance;
   double slowLeft = 0;
   double freezeLeft = 0;
+
+  /// Can be washed back again from here on, so that every balloon gets on.
+  double pushFrom = 0;
   Point<double> pos;
   Balloon(this.kind, this.hp, this.distance, this.pos) : maxHp = hp;
 
@@ -272,6 +278,39 @@ class GangEngine {
       return;
     }
 
+    if (g.kind == GuardKind.elephant) {
+      g.aim = atan2(target.pos.y - g.pos.y, target.pos.x - g.pos.x);
+      _emit(GangEvent(GangEventKind.water, target.pos, size: s.splash, tier: g.tier, path: [g.pos, target.pos]));
+      for (final b in _within(target.pos, s.splash)) {
+        if (b.kind != BalloonKind.blimp && b.distance >= b.pushFrom) {
+          b.pushFrom = b.distance + 0.8;
+          b.distance = max(0, b.distance - s.push * (b.kind == BalloonKind.stone ? 0.5 : 1));
+          b.pos = track.at(b.distance);
+        }
+        _damage(b, s.damage);
+      }
+      return;
+    }
+
+    if (g.kind == GuardKind.sheep) {
+      g.aim = atan2(target.pos.y - g.pos.y, target.pos.x - g.pos.x);
+      final hit = [target];
+      while (hit.length < s.chain) {
+        Balloon? next;
+        for (final b in _within(hit.last.pos, 2.2)) {
+          if (hit.contains(b)) continue;
+          if (next == null || b.pos.distanceTo(hit.last.pos) < next.pos.distanceTo(hit.last.pos)) next = b;
+        }
+        if (next == null) break;
+        hit.add(next);
+      }
+      _emit(GangEvent(GangEventKind.zap, target.pos, tier: g.tier, path: [g.pos, for (final b in hit) b.pos]));
+      for (final b in hit) {
+        _damage(b, s.damage);
+      }
+      return;
+    }
+
     final speed = switch (g.kind) { GuardKind.owl => 24.0, GuardKind.raccoon => 9.0, GuardKind.octopus => 10.0, _ => 15.0 };
     // Aim at the place where the balloon will be.
     var aim = target.pos;
@@ -365,7 +404,7 @@ class GangEngine {
     final out = [
       for (var i = 0; i < count; i++) () {
         final d = max(0.0, b.distance - i * 0.55);
-        return Balloon(kind, kind.hp, d, track.at(d));
+        return Balloon(kind, kind.hp, d, track.at(d))..pushFrom = b.pushFrom;
       }(),
     ];
     balloons.addAll(out);

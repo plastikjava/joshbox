@@ -4,6 +4,7 @@ import '../logic/gang_engine.dart';
 import '../models/gang_types.dart';
 import 'gang_art.dart';
 import 'gang_brush.dart';
+import 'gang_perk_icons.dart';
 import 'gang_scene.dart';
 import 'gang_sprites.dart';
 
@@ -28,7 +29,15 @@ class GangPainter extends CustomPainter {
 
     _cloudShadows(canvas, e.level.world, time);
     final selected = scene.selected;
-    if (selected != null) _range(canvas, Offset(selected.pos.x, selected.pos.y), selected.stats.range, true);
+    if (selected != null) {
+      final o = Offset(selected.pos.x, selected.pos.y);
+      _range(canvas, o, selected.stats.range, true);
+      if (selected.tier < GuardKind.maxTier) {
+        // Green ring: this is how far it goes after the upgrade
+        final next = GuardStats.of(selected.kind, selected.tier + 1, selected.level).range;
+        if (next > selected.stats.range) canvas.drawCircle(o, next, line(kPerkGreen, 0.09));
+      }
+    }
 
     final end = Offset(e.track.end.x, e.track.end.y);
     drawCake(canvas, end, 0.92, time: time, bites: 1 - e.hearts / e.loadout.startHearts);
@@ -62,6 +71,14 @@ class GangPainter extends CustomPainter {
       );
     }
 
+    // Green arrow: there are enough coins to make this hero better
+    if (!e.finished) {
+      for (final g in e.guards) {
+        if (g.tier >= GuardKind.maxTier || e.coins < g.kind.tierCost(g.tier)) continue;
+        drawUpArrow(canvas, Offset(g.pos.x + 0.55, g.pos.y - 0.5 - 0.07 * sin(time * 5).abs()), 0.21);
+      }
+    }
+
     for (final s in e.shots) {
       _shot(canvas, s);
     }
@@ -83,6 +100,7 @@ class GangPainter extends CustomPainter {
         GuardKind.chicken => 0.9,
         GuardKind.penguin => 0.6,
         GuardKind.hedgehog => 0.32,
+        GuardKind.elephant || GuardKind.sheep => 0.5,
         _ => 0.42,
       };
 
@@ -307,6 +325,18 @@ class GangPainter extends CustomPainter {
         );
       case FxKind.frost:
         _frost(canvas, f, fade);
+      case FxKind.water:
+        _water(canvas, f, fade);
+      case FxKind.zap:
+        _zap(canvas, f, fade);
+      case FxKind.perk:
+        final k = f.t < 0.12 ? Curves.easeOutBack.transform(f.t / 0.12) : (f.t > 0.85 ? (1 - f.t) / 0.15 : 1.0);
+        at(canvas, f.pos.dx, f.pos.dy, () {
+          canvas.drawCircle(Offset.zero, 1, fill(const Color(0xFFEAF5FF)));
+          canvas.drawCircle(Offset.zero, 1, line(kGangInk, 0.1));
+          drawPerk(canvas, f.perk!, Offset.zero, 0.68, kind: f.guard, t: f.age * 1.5 % 1);
+          drawUpArrow(canvas, const Offset(0.78, -0.66), 0.42);
+        }, sx: max(0.01, 0.58 * k));
       case FxKind.egg:
         final o = f.pos - Offset(f.t * 0.5, sin(min(1, f.t * 1.15) * pi) * 1.1 + 0.2);
         if (f.t < 0.87) drawEgg(canvas, o, f.size * 1.25, f.tier);
@@ -336,6 +366,59 @@ class GangPainter extends CustomPainter {
         canvas.scale(0.021 * (f.t < 0.15 ? 0.6 + f.t / 0.15 * 0.4 : 1) * (f.t > 0.8 ? (1 - f.t) * 5 : 1));
         text.paint(canvas, Offset(-text.width / 2, -text.height / 2));
         canvas.restore();
+    }
+  }
+
+  void _water(Canvas canvas, GangFx f, double fade) {
+    const water = Color(0xFF45BDF7);
+    final a = f.path.first, b = f.path.last;
+    final w = (0.17 + f.tier * 0.06) * sin(min(1, f.t * 1.6) * pi);
+    if (w > 0.01) {
+      final jet = Path()
+        ..moveTo(a.dx, a.dy)
+        ..quadraticBezierTo((a.dx + b.dx) / 2, min(a.dy, b.dy) - 0.5, b.dx, b.dy);
+      for (final (c, k) in [(shade(water, 0.4), 1.5), (water, 1.0), (const Color(0xDDFFFFFF), 0.35)]) {
+        canvas.drawPath(jet, Paint()
+          ..color = c
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = w * k);
+      }
+    }
+    final r = f.size * Curves.easeOut.transform(f.t);
+    canvas.drawCircle(b, r, Paint()..color = water.withValues(alpha: 0.4 * fade));
+    canvas.drawCircle(b, r, Paint()
+      ..color = Colors.white.withValues(alpha: fade)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.05 + 0.12 * fade);
+    final drops = 7 + f.tier * 3;
+    for (var i = 0; i < drops; i++) {
+      final o = b + Offset.fromDirection(i * 2 * pi / drops, r * 0.95) - Offset(0, sin(f.t * pi) * 0.3);
+      final size = (0.1 + f.tier * 0.02) * fade;
+      canvas.drawCircle(o, size * 1.35, fill(shade(water, 0.4)));
+      canvas.drawCircle(o, size, fill(tint(water, 0.3)));
+    }
+  }
+
+  void _zap(Canvas canvas, GangFx f, double fade) {
+    final w = (0.08 + f.tier * 0.025) * (0.3 + 0.7 * fade);
+    final outer = f.tier >= 3 ? const Color(0xFFB05CFF) : const Color(0xFF6A5CF0);
+    Paint stroke(Color c, double width) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = width;
+    final way = Path();
+    for (var i = 1; i < f.path.length; i++) {
+      way.addPath(boltPath(f.path[i - 1], f.path[i], seed: (f.age * 30).floor() + i * 3), Offset.zero);
+    }
+    canvas.drawPath(way, stroke(outer.withValues(alpha: 0.35 * fade), w * 5));
+    canvas.drawPath(way, stroke(outer.withValues(alpha: fade), w * 2.2));
+    canvas.drawPath(way, stroke(const Color(0xFFFFF59A).withValues(alpha: min(1, fade * 1.6)), w));
+    for (final p in f.path.skip(1)) {
+      glow(canvas, p, 0.65 * fade, 0.65 * fade, const Color(0xCCFFF3A0));
+      at(canvas, p.dx, p.dy, () => canvas.drawPath(_sparkle, fill(Colors.white)), turn: f.age * 6, sx: max(0.01, (0.4 + f.tier * 0.06) * fade));
     }
   }
 
