@@ -38,7 +38,8 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
     4: 'Neu: Pingo macht Ballons langsam!',
     5: 'Ist das Konfetti voll? Dann drück drauf!',
     6: 'Neu: Berta legt Münzen. Achtung, am Ende kommt ein Zeppelin!',
-    7: 'Mit Diamanten werden deine Helden für immer stärker!',
+    7: 'Neu: Egon rollt Nüsse über den Weg, den Ballons entgegen!',
+    8: 'Mit Diamanten werden deine Helden für immer stärker!',
     9: 'Neu: Rocco trifft viele Ballons auf einmal!',
     11: 'Neu: Elli spritzt Ballons mit Wasser zurück!',
     13: 'Neu: Ula trifft auch ganz weit weg!',
@@ -597,24 +598,21 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
     );
   }
 
-  Widget _palette() => LayoutBuilder(
-        builder: (context, box) {
-          final columns = box.maxWidth > box.maxHeight ? 3 : 2;
-          return Column(
-            children: [
-              for (var i = 0; i < GuardKind.values.length; i += columns)
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var k = i; k < i + columns; k++)
-                        Expanded(child: k < GuardKind.values.length ? _paletteTile(GuardKind.values[k]) : const SizedBox()),
-                    ],
-                  ),
-                ),
-            ],
-          );
-        },
+  static const int _columns = 3;
+
+  Widget _palette() => Column(
+        children: [
+          for (var i = 0; i < GuardKind.values.length; i += _columns)
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var k = i; k < i + _columns; k++)
+                    Expanded(child: k < GuardKind.values.length ? _paletteTile(GuardKind.values[k]) : const SizedBox()),
+                ],
+              ),
+            ),
+        ],
       );
 
   Widget _paletteTile(GuardKind kind) {

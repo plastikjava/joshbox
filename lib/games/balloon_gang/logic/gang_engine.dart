@@ -70,6 +70,10 @@ class Shot {
   final int damage;
   final double splash;
   final Set<Balloon> hit = {};
+
+  /// Egon's nuts land here on the path and then roll towards the balloons.
+  double? rollFrom;
+  bool rolling = false;
   Shot(this.from, this.tier, this.pos, this.velocity, this.life, this.pierce, this.damage, this.splash) : fullLife = life;
 }
 
@@ -85,6 +89,7 @@ class GangEngine {
   static const double _step = 1 / 60;
   static const double trackHalf = 0.5;
   static const double guardRadius = 0.5;
+  static const double rollSpeed = 4.5, rollTime = 1.3;
 
   final GangLevel level;
   final Loadout loadout;
@@ -104,6 +109,7 @@ class GangEngine {
   final List<GangEvent> _events = [];
   double _waveTime = 0;
   double _rest = 0;
+  double _coinRest = 0;
 
   GangEngine(this.level, this.loadout)
       : track = GangTrack(level.path),
@@ -214,11 +220,11 @@ class GangEngine {
     _waveTime += _step;
     while (_spawns.isNotEmpty && _spawns.first.time <= _waveTime) {
       final kind = _spawns.removeAt(0).kind;
-      balloons.add(Balloon(kind, kind == BalloonKind.blimp ? level.blimpHp : kind.hp, 0, track.at(0)));
+      balloons.add(Balloon(kind, level.hpOf(kind, wave), 0, track.at(0)));
     }
 
     for (final b in [...balloons]) {
-      b.distance += b.speed * _step;
+      b.distance += b.speed * level.speed * _step;
       b.slowLeft = max(0, b.slowLeft - _step);
       b.freezeLeft = max(0, b.freezeLeft - _step);
       b.pos = track.at(b.distance);
@@ -311,11 +317,23 @@ class GangEngine {
       return;
     }
 
+    if (g.kind == GuardKind.squirrel) {
+      for (var i = 0; i < s.shots; i++) {
+        // Lands a little closer to the cake than the balloon
+        final from = min(track.length - 0.5, target.distance + 1.1 + i * 0.9);
+        final to = track.at(from), time = 0.32 + i * 0.12;
+        if (i == 0) g.aim = atan2(to.y - g.pos.y, to.x - g.pos.x);
+        shots.add(Shot(g.kind, g.tier, g.pos, (to - g.pos) * (1 / time), time, s.pierce, s.damage, 0)..rollFrom = from);
+      }
+      _emit(GangEvent(GangEventKind.shoot, g.pos, guard: g.kind, tier: g.tier));
+      return;
+    }
+
     final speed = switch (g.kind) { GuardKind.owl => 24.0, GuardKind.raccoon => 9.0, GuardKind.octopus => 10.0, _ => 15.0 };
     // Aim at the place where the balloon will be.
     var aim = target.pos;
     for (var i = 0; i < 2; i++) {
-      aim = track.at(target.distance + target.speed * g.pos.distanceTo(aim) / speed);
+      aim = track.at(target.distance + target.speed * level.speed * g.pos.distanceTo(aim) / speed);
     }
     g.aim = atan2(aim.y - g.pos.y, aim.x - g.pos.x);
     _emit(GangEvent(GangEventKind.shoot, g.pos, guard: g.kind, tier: g.tier));
@@ -341,10 +359,29 @@ class GangEngine {
     return best;
   }
 
+  /// Quills only scratch stone, however strong Piks is.
+  int _shotDamage(Shot shot, Balloon b) =>
+      shot.from == GuardKind.hedgehog && b.kind == BalloonKind.stone ? 1 : shot.damage;
+
   void _moveShots() {
     for (final shot in [...shots]) {
-      shot.pos += shot.velocity * _step;
       shot.life -= _step;
+      final from = shot.rollFrom;
+      if (from == null) {
+        shot.pos += shot.velocity * _step;
+      } else if (shot.rolling) {
+        shot.rollFrom = from - rollSpeed * _step;
+        shot.pos = track.at(shot.rollFrom!);
+        if (shot.rollFrom! <= 0) shot.life = 0;
+      } else {
+        // Still in the air, flies over everything
+        shot.pos += shot.velocity * _step;
+        if (shot.life <= 0) {
+          shot.rolling = true;
+          shot.life = rollTime;
+        }
+        continue;
+      }
       if (shot.splash > 0) {
         if (shot.life <= 0) {
           _emit(GangEvent(GangEventKind.boom, shot.pos, size: shot.splash, tier: shot.tier));
@@ -358,7 +395,7 @@ class GangEngine {
           if (shot.hit.contains(b) || b.pos.distanceTo(shot.pos) > b.kind.radius + 0.2) continue;
           shot.hit
             ..add(b)
-            ..addAll(_damage(b, shot.damage));
+            ..addAll(_damage(b, _shotDamage(shot, b)));
           shot.pierce--;
         }
       }
@@ -379,8 +416,12 @@ class GangEngine {
       }
       final popped = b.kind;
       pops++;
-      coins++;
-      if (charges) charge = min(1, charge + 1 / loadout.confettiPops);
+      _coinRest += level.coinsPerPop(wave);
+      if (_coinRest >= 1) {
+        _coinRest--;
+        coins++;
+      }
+      if (charges) charge = min(1, charge + 1 / (loadout.confettiPops * level.confettiFactor));
       _emit(GangEvent(GangEventKind.pop, b.pos, balloon: popped, size: popped.radius));
       switch (popped) {
         case BalloonKind.red:
@@ -404,7 +445,7 @@ class GangEngine {
     final out = [
       for (var i = 0; i < count; i++) () {
         final d = max(0.0, b.distance - i * 0.55);
-        return Balloon(kind, kind.hp, d, track.at(d))..pushFrom = b.pushFrom;
+        return Balloon(kind, level.hpOf(kind, wave), d, track.at(d))..pushFrom = b.pushFrom;
       }(),
     ];
     balloons.addAll(out);

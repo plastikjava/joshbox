@@ -79,8 +79,8 @@ class GangTeamScreen extends StatelessWidget {
                       Expanded(
                         child: LayoutBuilder(
                           builder: (context, box) {
-                            final height = ((box.maxHeight - 42) / 3).clamp(158.0, 230.0);
-                            final columns = box.maxWidth >= 1000 ? 4 : 3;
+                            final height = ((box.maxHeight - 52) / 4).clamp(158.0, 230.0);
+                            const columns = 3;
                             final guards = [for (final k in GuardKind.values) _guard(k)];
                             return ListView(
                               padding: const EdgeInsets.only(bottom: 12),

@@ -4,6 +4,7 @@ import '../logic/gang_engine.dart';
 import '../models/gang_types.dart';
 import 'gang_art.dart';
 import 'gang_brush.dart';
+import 'gang_guards.dart' show drawNut;
 import 'gang_perk_icons.dart';
 import 'gang_scene.dart';
 import 'gang_sprites.dart';
@@ -100,7 +101,7 @@ class GangPainter extends CustomPainter {
         GuardKind.chicken => 0.9,
         GuardKind.penguin => 0.6,
         GuardKind.hedgehog => 0.32,
-        GuardKind.elephant || GuardKind.sheep => 0.5,
+        GuardKind.elephant || GuardKind.sheep || GuardKind.squirrel => 0.5,
         _ => 0.42,
       };
 
@@ -203,6 +204,20 @@ class GangPainter extends CustomPainter {
     final angle = atan2(s.velocity.y, s.velocity.x);
     final tier = s.tier, spin = scene.time * 14;
     switch (s.from) {
+      case GuardKind.squirrel:
+        final r = 0.2 + tier * 0.035;
+        final high = s.rolling ? 0.0 : sin((1 - s.life / s.fullLife) * pi) * 0.8;
+        glow(canvas, o + Offset(0, r), r * 1.2, r * 0.5, const Color(0x77201038));
+        if (tier >= 3) glow(canvas, o - Offset(0, high), r * 2.4, r * 2.4, const Color(0x99FFE27A));
+        if (s.rolling) {
+          // Dust behind the nut
+          final p = scene.engine.track.at(s.rollFrom! + 0.35);
+          for (var i = 0; i < 3; i++) {
+            final k = (scene.time * 3 + i / 3) % 1;
+            canvas.drawCircle(Offset(p.x, p.y + r * 0.6 - k * 0.2), 0.05 + 0.12 * k, fill(const Color(0x66FFF3DC)));
+          }
+        }
+        at(canvas, o.dx, o.dy - high, () => drawNut(canvas, tier), turn: -spin, sx: r);
       case GuardKind.raccoon:
         // Flies in a high arc
         final k = 1 - s.life / s.fullLife;

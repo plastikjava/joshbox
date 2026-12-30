@@ -6,6 +6,7 @@ enum GuardKind {
   octopus('octopus', 'Otto', 'Spritzt Tinte in alle Richtungen', 160, 1, ['Tinte fliegt durch', 'Starke Tinte', 'Noch mehr Tinte']),
   penguin('penguin', 'Pingo', 'Macht Ballons langsam', 150, 3, ['Größerer Eiswind', 'Eis piekst', 'Alles gefriert']),
   chicken('chicken', 'Berta', 'Legt goldene Eier', 200, 5, ['Größere Eier', 'Riesige Eier', 'Diamant-Eier']),
+  squirrel('squirrel', 'Egon', 'Rollt Nüsse über den Weg', 200, 6, ['Flinke Pfoten', 'Dicke Nüsse', 'Nuss-Lawine']),
   raccoon('raccoon', 'Rocco', 'Wirft große Farbbomben', 250, 8, ['Schneller werfen', 'Größerer Klecks', 'Mega-Bombe']),
   elephant('elephant', 'Elli', 'Spritzt Ballons mit Wasser zurück', 220, 10, ['Größerer Platscher', 'Starker Strahl', 'Riesenwelle']),
   owl('owl', 'Ula', 'Trifft ganz weit weg', 300, 12, ['Schneller Flug', 'Starke Federn', 'Super-Federn']),
@@ -72,7 +73,8 @@ class GuardStats {
       GuardKind.hedgehog => GuardStats._(
           range: up(1, 2.7, 3.0) + far,
           cooldown: up(1, 0.8, 0.58) / fast,
-          damage: 1 + strong,
+          // Cheap and fast, so he gets only one extra damage
+          damage: 1 + min(strong, 1),
           pierce: up(2, 1, 3),
           shots: up(3, 1, 3),
         ),
@@ -95,6 +97,13 @@ class GuardStats {
           cooldown: 6,
           income: (up(3, up(2, up(1, 10, 15), 22), 35) * (1 + 0.1 * (level - 1))).round(),
         ),
+      GuardKind.squirrel => GuardStats._(
+          range: 2.8 + far,
+          cooldown: up(1, 1.6, 1.15) / fast,
+          damage: 1 + min(strong, 1),
+          pierce: up(2, 3, 7),
+          shots: up(3, 1, 3),
+        ),
       GuardKind.raccoon => GuardStats._(
           range: 3.2 + far,
           cooldown: up(1, 1.7, 1.25) / fast,
@@ -110,9 +119,9 @@ class GuardStats {
         ),
       GuardKind.sheep => GuardStats._(
           range: 2.9 + far,
-          cooldown: 1.5 / fast,
-          damage: up(2, 2, 4) + strong,
-          chain: up(3, up(1, 3, 5), 10),
+          cooldown: 1.25 / fast,
+          damage: up(2, 2, 5) + strong * 2,
+          chain: up(3, up(1, 4, 6), 12),
         ),
       GuardKind.owl => GuardStats._(
           range: 6.5 + far,
@@ -193,6 +202,9 @@ enum GangWorld {
   const GangWorld(this.label);
 }
 
-int gemsForWin(int level, int newStars) => 20 + 3 * level + 15 * newStars;
+/// Later levels need stronger heroes and therefore pay better.
+int _gems(int level) => 20 + 3 * level + 8 * max(0, level - 9);
 
-int gemsForLoss(int level, int wavesDone, int waves) => max(3, ((20 + 3 * level) * 0.5 * wavesDone / waves).round());
+int gemsForWin(int level, int newStars) => _gems(level) + 15 * newStars;
+
+int gemsForLoss(int level, int wavesDone, int waves) => max(3, (_gems(level) * 0.5 * wavesDone / waves).round());

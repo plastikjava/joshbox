@@ -10,12 +10,40 @@ class GangLevel {
   final int blimpHp;
   const GangLevel(this.number, this.path, this.waves, this.blimpHp);
 
+  double get tough => GangLevels.toughness(number);
+
+  double get speed => 1 + 0.38 * tough * GangLevels.roomOf(number, path);
+  int get stoneHp => (BalloonKind.stone.hp * (1 + 1.1 * tough)).round();
+
+  /// From level 14 to 20 the last rounds of a level get harder and harder.
+  double get _squeeze => ((number - 13) / 7).clamp(0.0, 1.0);
+
+  /// Coins for one popped balloon. Late rounds bring so many balloons that the
+  /// whole field would be full of finished heroes otherwise.
+  double coinsPerPop(int wave) {
+    final late = max(0, wave / (waves.length - 1) - 0.4);
+    return (1 - 0.65 * tough) / GangLevels.roomOf(number, path) / (1 + 4 * late * _squeeze);
+  }
+
+  /// More balloons would otherwise fill the confetti cannon all the time.
+  double get confettiFactor => 1 + 2 * tough;
+
+  int hpOf(BalloonKind kind, int wave) => switch (kind) {
+        BalloonKind.stone => (stoneHp * (1 + _squeeze * max(0, wave / (waves.length - 1) - 0.6))).round(),
+        BalloonKind.blimp => hasBoss && wave == waves.length - 1 ? blimpHp : (27 * (number - 6) * wave / waves.length).round(),
+        _ => kind.hp,
+      };
+
   GangWorld get world => GangWorld.values[(number - 1) ~/ GangLevels.perWorld];
   bool get hasBoss => number % GangLevels.perWorld == 0;
 }
 
 /// 24 levels on a field of 16 x 10. The second half uses mirrored paths.
 class GangLevels {
+  /// 0 up to level 9, then rising quickly to 1 in the last level: by then heroes
+  /// have permanent upgrades, so the balloons get more, faster and harder as well.
+  static double toughness(int n) => pow(max(0, n - 9) / 15, 0.35).toDouble();
+
   static const int perWorld = 6;
   static const int count = 24;
 
@@ -38,33 +66,52 @@ class GangLevels {
 
   static GangLevel _build(int n) {
     final mirrored = n > _paths.length;
+    final path = [for (final (x, y) in _paths[(n - 1) % _paths.length]) Point<double>(mirrored ? 16 - x : x, y)];
     return GangLevel(
       n,
-      [for (final (x, y) in _paths[(n - 1) % _paths.length]) Point(mirrored ? 16 - x : x, y)],
-      _waves(n),
+      path,
+      _waves(n, path),
       const [60, 180, 420, 800][(n - 1) ~/ perWorld],
     );
   }
 
-  static List<List<WaveGroup>> _waves(int n) {
+  /// On a short path the heroes have less time, so fewer balloons come.
+  static double roomOf(int n, List<Point<double>> path) {
+    if (n <= 9) return 1;
+    var length = 0.0;
+    for (var i = 1; i < path.length; i++) {
+      length += path[i].distanceTo(path[i - 1]);
+    }
+    return min(1, pow(length / 36, 3).toDouble());
+  }
+
+  static List<List<WaveGroup>> _waves(int n, List<Point<double>> path) {
+    final room = roomOf(n, path);
     final total = 10 + n ~/ 4;
     // Later levels end with much stronger waves; the way there is spread over all rounds.
     final peak = 4.6 + n / 3;
-    return [for (var w = 0; w < total; w++) _wave(n, w, peak * w / (total - 1), last: w == total - 1)];
+    return [for (var w = 0; w < total; w++) _wave(n, w, peak * w / (total - 1), room, last: w == total - 1)];
   }
 
-  static List<WaveGroup> _wave(int n, int w, double strength, {required bool last}) {
+  static List<WaveGroup> _wave(int n, int w, double strength, double room, {required bool last}) {
+    final progress = w / (9 + n ~/ 4);
     // Total pops of the wave and the strongest balloon in it
-    final budget = (7 + 2.4 * n) * (0.65 + 0.5 * strength) * (1 + 0.022 * n * strength);
-    final top = (n * 0.15 + strength * 0.5).floor().clamp(0, BalloonKind.stone.index);
+    final budget = (7 + 2.4 * n) * (0.65 + 0.5 * strength) * (1 + 0.022 * n * strength) *
+        (1 + toughness(n) * (progress + 5 * max(0, progress - 0.55))) *
+        room;
+    // Stone balloons wait until there was time to build up a team
+    final hardest = n > 9 && progress < 0.5 ? BalloonKind.stone.index - 1 : BalloonKind.stone.index;
+    final top = (n * 0.15 + strength * 0.5).floor().clamp(0, hardest);
     final strong = BalloonKind.values[top];
     final weak = BalloonKind.values[max(0, top - 1 - w % 2)];
 
+    // More would make a round endless
+    final most = n > 20 ? 170 : 110;
     final groups = <WaveGroup>[];
     var start = 0.0;
     void add(BalloonKind kind, double share) {
-      final count = max(1, (budget * share / kind.strength).round());
-      final gap = (9 / count).clamp(0.26, 0.9);
+      final count = (budget * share / kind.strength).round().clamp(1, most);
+      final gap = (9 / count).clamp(n > 9 ? (n > 20 ? 0.1 : 0.13) : 0.26, 0.9);
       groups.add(WaveGroup(kind, count, gap, start));
       start += count * gap * 0.75 + 1.2;
     }
@@ -78,7 +125,14 @@ class GangLevels {
         add(weak, 0.3);
         add(strong, 0.35);
       default:
-        add(strong, 1);
+        // The first round of nothing but stone would be a wall
+        final mixed = n > 9 && progress < 0.75;
+        add(strong, mixed ? 0.45 : 1);
+        if (mixed) add(weak, 0.4);
+    }
+    // Smaller blimps on the way
+    if (!last && n > 14 && progress > 0.6 && w % 3 != 0) {
+      groups.add(WaveGroup(BalloonKind.blimp, n > 20 && progress > 0.8 ? 2 : 1, 3, start * 0.4));
     }
     if (last && n % perWorld == 0) groups.add(WaveGroup(BalloonKind.blimp, 1, 1, start));
     return groups;

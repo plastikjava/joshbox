@@ -61,6 +61,8 @@ void drawGuard(
       hero.raccoon();
     case GuardKind.owl:
       hero.owl();
+    case GuardKind.squirrel:
+      hero.squirrel();
     case GuardKind.elephant:
       hero.elephant();
     case GuardKind.sheep:
@@ -73,6 +75,26 @@ void drawGuard(
     solid(canvas, starPath(o, 0.2, inner: 0.52), const Color(0xFFFFD93B), edge: 0.05);
   }
   canvas.restore();
+}
+
+/// Hazelnut about 1 around the origin; steel band and gold for the upgrades.
+void drawNut(Canvas canvas, int tier) {
+  final shell = tier >= 3 ? _gold : const Color(0xFFC47A3A);
+  ball(canvas, 0, 0.12, 0.86, 0.86, shell, edge: 0.13);
+  if (tier == 2) canvas.drawArc(const Rect.fromLTRB(-0.8, -0.05, 0.8, 0.75), 0.15, pi - 0.3, false, line(_steel, 0.2));
+  solid(
+    canvas,
+    Path()
+      ..moveTo(-0.92, -0.05)
+      ..quadraticBezierTo(-0.85, -0.95, 0, -0.95)
+      ..quadraticBezierTo(0.85, -0.95, 0.92, -0.05)
+      ..quadraticBezierTo(0, -0.42, -0.92, -0.05)
+      ..close(),
+    tier >= 3 ? const Color(0xFFE8892B) : const Color(0xFF7A4A24),
+    edge: 0.13,
+  );
+  canvas.drawLine(const Offset(0, -0.92), const Offset(0.14, -1.2), line(const Color(0xFF5A3418), 0.2));
+  shine(canvas, -0.36, 0.1, 0.2, 0.12);
 }
 
 /// The stand shows the permanent level: wood, silver, gold.
@@ -721,5 +743,93 @@ class _Hero {
       ..lineTo(b.dx, b.dy);
     canvas.drawPath(path, line(const Color(0xFF7A3FE0), w * 2));
     canvas.drawPath(path, line(const Color(0xFFFFF27A), w));
+  }
+
+  // --- Egon: swings back and throws a nut ------------------------------------
+
+  void squirrel() {
+    final fur = const [Color(0xFFE0813A), Color(0xFFE0813A), Color(0xFFC85A34), Color(0xFFFFA62B)][tier];
+    final light = tint(fur, 0.55);
+    // Bushy tail behind the body, whips along with the throw
+    at(canvas, -0.38, 0.72, () {
+      const curls = [
+        (Offset(-0.12, -0.05), 0.25), (Offset(-0.36, -0.3), 0.32), (Offset(-0.48, -0.68), 0.37),
+        (Offset(-0.42, -1.1), 0.38), (Offset(-0.14, -1.4), 0.3),
+      ];
+      for (final (o, r) in curls) {
+        canvas.drawCircle(o, r + 0.06, fill(shade(fur, 0.62)));
+      }
+      for (final (o, r) in curls) {
+        ball(canvas, o.dx, o.dy, r, r, fur, edge: 0);
+      }
+      final stripe = Path()
+        ..moveTo(-0.2, -0.15)
+        ..cubicTo(-0.55, -0.5, -0.6, -1.0, -0.2, -1.38);
+      canvas.drawPath(stripe, line(light, 0.17));
+      if (tier >= 3) {
+        for (final (o, r) in const [(Offset(-0.62, -0.72), 0.13), (Offset(-0.3, -1.42), 0.12), (Offset(-0.3, -0.5), 0.1)]) {
+          canvas.drawPath(starPath(o, r), fill(const Color(0xFFFFFBE0)));
+        }
+      }
+    }, turn: sin(time * 3) * 0.06 - punch * 0.28);
+
+    for (final side in const [-1.0, 1.0]) {
+      ball(canvas, side * 0.27, 0.82, 0.24, 0.12, shade(fur, 0.12));
+    }
+    ball(canvas, 0, 0.42, 0.48, 0.46, fur);
+    ball(canvas, 0.02, 0.48, 0.3, 0.33, const Color(0xFFFFEBD0), edge: 0);
+    if (tier >= 2) {
+      // Belt full of nuts
+      final belt = Path()
+        ..moveTo(-0.44, 0.28)
+        ..quadraticBezierTo(0, 0.72, 0.4, 0.66);
+      canvas.drawPath(belt, line(const Color(0xFF4A2C1C), 0.17));
+      canvas.drawPath(belt, line(const Color(0xFF8A5A34), 0.1));
+      for (final (x, y) in const [(-0.3, 0.42), (-0.06, 0.58), (0.2, 0.66)]) {
+        at(canvas, x, y, () => drawNut(canvas, tier >= 3 ? 3 : 0), sx: 0.11);
+      }
+    }
+    // Pointed ears with tufts
+    for (final side in const [-1.0, 1.0]) {
+      solid(canvas, Path()..moveTo(side * 0.6, -0.42)..quadraticBezierTo(side * 0.68, -0.95, side * 0.52, -1.14)..quadraticBezierTo(side * 0.24, -0.92, side * 0.16, -0.62)..close(), fur);
+      solid(canvas, Path()..moveTo(side * 0.49, -0.55)..quadraticBezierTo(side * 0.55, -0.82, side * 0.48, -0.93)..quadraticBezierTo(side * 0.33, -0.8, side * 0.28, -0.62)..close(), const Color(0xFFFFB9A0), edge: 0);
+      canvas.drawLine(Offset(side * 0.52, -1.1), Offset(side * 0.6, -1.26), line(shade(fur, 0.5), 0.08));
+    }
+    ball(canvas, 0, -0.2, 0.68, 0.56, fur);
+    for (final side in const [-1.0, 1.0]) {
+      ball(canvas, side * 0.24, 0.06, 0.31, 0.24, const Color(0xFFFFEBD0), edge: 0);
+    }
+    eyes(-0.22, 0.27, 0.19);
+    cheeks(0.06, 0.48);
+    ball(canvas, 0, -0.02, 0.09, 0.07, const Color(0xFF3B2430), edge: 0);
+    smile(0, 0.08, 0.24);
+    bar(canvas, const Rect.fromLTRB(-0.08, 0.16, 0.08, 0.31), 0.03, Colors.white, edge: 0.035);
+
+    if (tier == 1) {
+      // Acorn cap as a hat
+      solid(canvas, Path()..moveTo(-0.6, -0.52)..quadraticBezierTo(-0.5, -1.08, 0, -1.08)..quadraticBezierTo(0.5, -1.08, 0.6, -0.52)..quadraticBezierTo(0, -0.76, -0.6, -0.52)..close(), const Color(0xFF8A5A30));
+      canvas.drawLine(const Offset(0, -1.06), const Offset(0.1, -1.28), line(const Color(0xFF5A3418), 0.11));
+      for (final (x, y) in const [(-0.28, -0.78), (0.0, -0.88), (0.28, -0.78)]) {
+        canvas.drawArc(Rect.fromCircle(center: Offset(x, y), radius: 0.1), 0.2, pi - 0.4, false, line(const Color(0xFFC99358), 0.05));
+      }
+    } else if (tier == 2) {
+      // Cooking pot as a helmet
+      bar(canvas, const Rect.fromLTRB(-0.52, -1.08, 0.52, -0.58), 0.14, _steel);
+      bar(canvas, const Rect.fromLTRB(-0.62, -0.66, 0.62, -0.52), 0.06, tint(_steel, 0.35));
+      canvas.drawLine(const Offset(-0.6, -0.82), const Offset(-0.95, -0.92), line(const Color(0xFF3B4660), 0.14));
+      shine(canvas, -0.28, -0.88, 0.14, 0.05);
+    } else if (tier >= 3) {
+      crown(-0.68, _gold);
+    }
+
+    // The nut flies off in the first half of the throw
+    at(canvas, 0.4, 0.3, () {
+      canvas.drawLine(Offset.zero, const Offset(0.34, -0.14), line(shade(fur, 0.62), 0.26));
+      canvas.drawLine(Offset.zero, const Offset(0.34, -0.14), line(fur, 0.17));
+      if (attack <= 0 || attack < 0.35 || attack >= 0.85) {
+        if (tier >= 3) glow(canvas, const Offset(0.5, -0.3), 0.5, 0.5, const Color(0xAAFFE27A));
+        at(canvas, 0.5, -0.3, () => drawNut(canvas, tier), sx: 0.24 + tier * 0.035);
+      }
+    }, turn: 0.2 - punch * 1.5);
   }
 }

@@ -4,6 +4,7 @@ import '../models/gang_perks.dart';
 import '../models/gang_types.dart';
 import 'gang_art.dart';
 import 'gang_brush.dart';
+import 'gang_guards.dart' show drawNut;
 
 const kPerkGreen = Color(0xFF35C257);
 
@@ -97,7 +98,11 @@ void drawPerk(Canvas canvas, Perk perk, Offset c, double r, {GuardKind? kind, do
       final c = kind == GuardKind.octopus ? const Color(0xFF7B3FC4) : const Color(0xFF94582F);
       canvas.drawLine(const Offset(-0.98, 0), const Offset(0.6, 0), line(Colors.white, 0.2));
       canvas.drawLine(const Offset(-0.98, 0), const Offset(0.6, 0), line(c, 0.1));
-      _quill(canvas, 0.82 + swing * 0.08, 0, 0, 0.32, c);
+      if (kind == GuardKind.squirrel) {
+        at(canvas, 0.8 + swing * 0.08, 0, () => drawNut(canvas, 0), sx: 0.3);
+      } else {
+        _quill(canvas, 0.82 + swing * 0.08, 0, 0, 0.32, c);
+      }
     case Perk.shots:
       if (kind == GuardKind.octopus) {
         // In all directions
@@ -107,6 +112,10 @@ void drawPerk(Canvas canvas, Perk perk, Offset c, double r, {GuardKind? kind, do
           ball(canvas, cos(a) * d, sin(a) * d, 0.17, 0.17, const Color(0xFF7B3FC4), edge: 0.06);
         }
         ball(canvas, 0, 0, 0.3, 0.3, const Color(0xFFB57BF2));
+      } else if (kind == GuardKind.squirrel) {
+        for (final (x, y) in const [(-0.45, 0.4), (0.45, 0.4), (0.0, -0.36)]) {
+          at(canvas, x, y - swing * 0.05, () => drawNut(canvas, 0), sx: 0.42);
+        }
       } else {
         for (final side in const [-1.0, 0.0, 1.0]) {
           final x = (side == 0 ? 0.3 : 0.05) + swing * 0.08, y = side * 0.58;

@@ -75,7 +75,10 @@ void main() {
         if (k.unlockAfter < level.number) guards.putIfAbsent(k, () => 1);
       }
       GangEngine? won;
-      for (var seed = 1; seed <= 4 && won == null; seed++) {
+      // Heroes are placed at random here. The later levels are meant to need a plan,
+      // but the gems for losing must always help in the end.
+      final tries = level.number < 14 ? 4 : 40;
+      for (var seed = 1; seed <= tries && won == null; seed++) {
         final e = _play(level, Loadout(guards: {...guards}), level.number * 10 + seed);
         if (e.phase == GangPhase.won) won = e;
         gems += won == null ? gemsForLoss(level.number, e.wave, e.waves) : gemsForWin(level.number, e.stars);
@@ -147,7 +150,25 @@ void main() {
     e.startWave();
     e.balloons.addAll([for (var i = 0; i < 6; i++) Balloon(BalloonKind.red, 1, 3.0 + i * 0.5, e.track.at(3.0 + i * 0.5))]);
     final zap = e.update(0.05).firstWhere((x) => x.kind == GangEventKind.zap);
-    expect(zap.path, hasLength(4)); // the hero and three balloons
+    expect(zap.path, hasLength(5)); // the hero and four balloons
+    expect(e.pops, 4);
+  });
+
+  test('the nuts of Egon roll towards the balloons', () {
+    final e = GangEngine(GangLevels.all.first, const Loadout(guards: {GuardKind.squirrel: 1}));
+    e.coins = 10000;
+    e.place(GuardKind.squirrel, e.findPlace(e.track.at(6))!);
+    e.startWave();
+    e.balloons.addAll([for (var i = 0; i < 4; i++) Balloon(BalloonKind.red, 1, 5.0 - i * 0.6, e.track.at(5.0 - i * 0.6))]);
+    double? last;
+    for (var t = 0; t < 70; t++) {
+      e.update(1 / 60);
+      final nut = e.shots.where((s) => s.rolling).firstOrNull;
+      if (nut == null) continue;
+      if (last != null) expect(nut.rollFrom, lessThan(last));
+      last = nut.rollFrom;
+    }
+    expect(last, isNotNull);
     expect(e.pops, 3);
   });
 

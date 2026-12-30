@@ -39,6 +39,7 @@ enum Perk {
         GuardKind.octopus => shots,
         GuardKind.penguin => slow,
         GuardKind.chicken => coins,
+        GuardKind.squirrel => pierce,
         GuardKind.raccoon => splash,
         GuardKind.elephant => push,
         GuardKind.owl => farther,
