@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joshbox/games/balloon_gang/logic/gang_engine.dart';
 import 'package:joshbox/games/balloon_gang/models/gang_levels.dart';
+import 'package:joshbox/games/balloon_gang/models/gang_matchups.dart';
 import 'package:joshbox/games/balloon_gang/models/gang_perks.dart';
 import 'package:joshbox/games/balloon_gang/models/gang_types.dart';
 
@@ -195,6 +196,57 @@ void main() {
     }
     expect(e.balloons.any((b) => b.kind == BalloonKind.pink), isFalse);
     expect(e.balloons.length, lessThan(before));
+  });
+
+  test('the help screen tells the truth about the heroes', () {
+    // Damage per coin against far more balloons than four heroes can stop
+    double power(GuardKind kind, BalloonGroup group, int tier, int guardLevel) {
+      final e = GangEngine(GangLevels.all[15], Loadout(guards: {kind: guardLevel}))
+        ..coins = 1000000
+        ..hearts = 1000000;
+      for (var i = 1; i <= 4; i++) {
+        final g = e.place(kind, e.findPlace(e.track.at(e.track.length * i / 5))!)!;
+        while (g.tier < tier) {
+          e.upgrade(g);
+        }
+      }
+      final spent = e.guards.fold(0, (a, g) => a + g.spent);
+      final (balloon, hp, count, gap) = switch (group) {
+        BalloonGroup.colorful => (BalloonKind.green, 1, 300, 0.35),
+        BalloonGroup.fast => (BalloonKind.pink, 1, 300, 0.35),
+        BalloonGroup.stone => (BalloonKind.stone, 22, 100, 0.8),
+        BalloonGroup.blimp => (BalloonKind.blimp, 100000, 3, 6.0),
+      };
+      e.startWave();
+      final crowd = [for (var i = 0; i < count; i++) Balloon(balloon, hp, -i * gap * balloon.speed, e.track.at(0))];
+      e.balloons.addAll(crowd);
+      var damage = 0;
+      for (var t = 0; t < 45 * 60; t++) {
+        for (final x in e.update(1 / 60)) {
+          if (x.kind == GangEventKind.pop) damage += x.balloon == BalloonKind.stone ? 22 : 1;
+        }
+      }
+      if (group == BalloonGroup.blimp) damage = crowd.fold(0, (a, b) => a + hp - b.hp);
+      return damage / spent;
+    }
+
+    for (final group in BalloonGroup.values) {
+      final score = <GuardKind, double>{};
+      // Pingo and Ula are judged by how they work, Berta does not fight
+      final kinds = GuardKind.values.where((k) => k != GuardKind.chicken && k != GuardKind.penguin && k != GuardKind.owl);
+      for (final (tier, level) in const [(0, 1), (1, 1), (3, 1), (0, 10), (1, 10), (3, 10)]) {
+        final all = {for (final k in kinds) k: power(k, group, tier, level)};
+        final mean = all.values.reduce((a, b) => a + b) / all.length;
+        all.forEach((k, v) => score[k] = (score[k] ?? 0) + v / mean / 6);
+      }
+      for (final a in kinds) {
+        for (final b in kinds) {
+          if (matchOf(a, group)!.index > matchOf(b, group)!.index) {
+            expect(score[a], greaterThan(score[b]!), reason: '${a.label} should beat ${b.label} against ${group.label}: $score');
+          }
+        }
+      }
+    }
   });
 
   test('the nuts of Egon roll towards the balloons', () {

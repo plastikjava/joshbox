@@ -9,6 +9,7 @@ import 'package:joshbox/games/balloon_gang/models/gang_types.dart';
 import 'package:joshbox/games/balloon_gang/rendering/gang_painter.dart';
 import 'package:joshbox/games/balloon_gang/rendering/gang_scene.dart';
 import 'package:joshbox/games/balloon_gang/ui/gang_game_screen.dart';
+import 'package:joshbox/games/balloon_gang/ui/gang_help_screen.dart';
 import 'package:joshbox/games/balloon_gang/ui/gang_level_map.dart';
 import 'package:joshbox/games/balloon_gang/ui/gang_team_screen.dart';
 import 'package:joshbox/hub/hub_screen.dart';
@@ -157,6 +158,46 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       await tester.pumpWidget(MaterialApp(home: GangTeamScreen(appState: state, sound: sound)));
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final size in const [Size(1280, 800), Size(700, 320)]) {
+    testWidgets('help opens from the map and from a paused level at $size', (tester) async {
+      _size(tester, size);
+      final state = AppState();
+      final sound = SoundService(state);
+      await tester.pumpWidget(MaterialApp(home: GangLevelMapScreen(appState: state, sound: sound)));
+      await tester.tap(find.byIcon(Icons.help_outline_rounded));
+      await _run(tester, 1);
+      expect(find.byType(GangHelpScreen), findsOneWidget);
+      for (final kind in GuardKind.values) {
+        expect(find.text(kind.label), findsOneWidget);
+      }
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await _run(tester, 1);
+      expect(find.byType(GangHelpScreen), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+
+      await tester.pumpWidget(MaterialApp(home: GangGameScreen(appState: state, sound: sound, level: GangLevels.all.first)));
+      await _run(tester, 0.2);
+      await tester.tap(find.text('Start'));
+      await _run(tester, 0.5);
+      final engine = _scene(tester).engine;
+      await tester.tap(find.byIcon(Icons.pause_rounded));
+      await _run(tester, 0.5);
+      final where = engine.balloons.first.distance;
+      await tester.tap(find.text('Hilfe'));
+      await _run(tester, 3);
+      expect(find.byType(GangHelpScreen), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await _run(tester, 1);
+      // The level is still paused at the same place
+      expect(find.text('Pause'), findsOneWidget);
+      expect(engine.balloons.first.distance, where);
+      await tester.tap(find.text('Weiter'));
+      await _run(tester, 0.5);
+      expect(engine.balloons.first.distance, greaterThan(where));
       await tester.pumpWidget(const SizedBox());
     });
   }

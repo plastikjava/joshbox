@@ -8,6 +8,7 @@ import '../models/gang_types.dart';
 import '../rendering/gang_art.dart';
 import '../rendering/gang_ground.dart';
 import 'gang_game_screen.dart';
+import 'gang_help_screen.dart';
 import 'gang_team_screen.dart';
 import 'gang_widgets.dart';
 
@@ -75,6 +76,12 @@ class _GangLevelMapScreenState extends State<GangLevelMapScreen> {
                               style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900),
                             ),
                           ),
+                        ),
+                        const SizedBox(width: 10),
+                        DashButton(
+                          icon: Icons.help_outline_rounded,
+                          color: kDashYellow,
+                          onTap: () => _push(GangHelpScreen(appState: state, sound: widget.sound)),
                         ),
                         const SizedBox(width: 10),
                         DashButton(

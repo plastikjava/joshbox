@@ -15,6 +15,7 @@ import '../rendering/gang_painter.dart';
 import '../rendering/gang_perk_icons.dart';
 import '../rendering/gang_scene.dart';
 import '../rendering/gang_sprites.dart';
+import 'gang_help_screen.dart';
 import 'gang_team_screen.dart';
 import 'gang_widgets.dart';
 
@@ -900,6 +901,17 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
           _buttons([
             _mapButton(),
             _againButton(),
+            DashButton(
+              icon: Icons.help_outline_rounded,
+              label: 'Hilfe',
+              color: Colors.white,
+              onTap: () {
+                widget.sound.playTap();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => GangHelpScreen(appState: widget.appState, sound: widget.sound)),
+                );
+              },
+            ),
             DashButton(
               icon: Icons.play_arrow_rounded,
               label: 'Weiter',
