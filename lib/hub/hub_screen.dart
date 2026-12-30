@@ -31,6 +31,10 @@ import '../games/monster_blast/models/monster_types.dart';
 import '../games/monster_blast/rendering/monster_art.dart';
 import '../games/monster_blast/ui/monster_level_map.dart';
 import '../games/neon_breaker/ui/breaker_level_map.dart';
+import '../games/zottel_island/models/zot_save.dart';
+import '../games/zottel_island/models/zot_species.dart';
+import '../games/zottel_island/rendering/zot_figures.dart';
+import '../games/zottel_island/ui/zot_world_screen.dart';
 import 'skin_shop_dialog.dart';
 
 class HubScreen extends StatefulWidget {
@@ -143,6 +147,18 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
         starsEarned: (state) => state.totalBalloonStars,
         maxStars: GangLevels.count * 3 * BalloonDifficulty.values.length,
         progressBadge: (state) => 'Level ${state.balloonHighestOf(state.balloonDifficulty)}/${GangLevels.count}',
+      ),
+      GameModule(
+        id: 'zottel_island',
+        title: 'Zottel Insel',
+        subtitle: 'Entdecken, fangen, stark machen',
+        gradientColors: const [Color(0xFF8BD94F), Color(0xFF2F9E5B)],
+        glowColor: const Color(0xFF8BD94F),
+        previewBuilder: (size) => _ZottelPreview(size: size),
+        screenBuilder: (_, state, sound) => ZotWorldScreen(appState: state, sound: sound),
+        starsEarned: (state) => state.zottel.stars,
+        maxStars: ZotSave.maxStars,
+        progressBadge: (state) => '${state.zottel.mons.length}/${ZotKind.smallOnes.length} Zottel',
       ),
     ];
   }
@@ -1003,6 +1019,28 @@ class _GangPreviewPainter extends CustomPainter {
     drawBalloon(canvas, BalloonKind.blue, Offset(w * 0.84, h * 0.26), w * 0.12);
     drawGuard(canvas, GuardKind.octopus, Offset(w * 0.77, h * 0.72), w * 0.21);
     drawGuard(canvas, GuardKind.hedgehog, Offset(w * 0.3, h * 0.7), w * 0.24);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _ZottelPreview extends StatelessWidget {
+  final double size;
+  const _ZottelPreview({required this.size});
+
+  @override
+  Widget build(BuildContext context) =>
+      SizedBox(width: size, height: size * 0.85, child: CustomPaint(painter: _ZottelPreviewPainter()));
+}
+
+class _ZottelPreviewPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    drawZot(canvas, ZotKind.russel, Offset(w * 0.76, h * 0.8), w * 0.2, faceLeft: true);
+    drawZot(canvas, ZotKind.pfuetzel, Offset(w * 0.24, h * 0.8), w * 0.2);
+    drawZot(canvas, ZotKind.loewi, Offset(w * 0.5, h * 0.98), w * 0.25);
   }
 
   @override

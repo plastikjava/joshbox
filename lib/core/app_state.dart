@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../games/zottel_island/models/zot_save.dart';
 import 'app_theme.dart';
 
 class LevelProgress {
@@ -96,6 +97,9 @@ class AppState extends ChangeNotifier {
   int _balloonGems = 0;
   final Map<String, int> _balloonUpgrades = {}; // steps bought with gems
 
+  /// Friends, berries and victories of Zottel Insel. Call [saveZottel] after a change.
+  final ZotSave zottel = ZotSave();
+
   // Unlock-all flag from Parent Zone
   bool _allLevelsUnlocked = false;
 
@@ -158,7 +162,8 @@ class AppState extends ChangeNotifier {
       totalBlockStars +
       totalDashStars +
       totalMonsterStars +
-      totalBalloonStars;
+      totalBalloonStars +
+      zottel.stars;
   int get availableStars => (totalEarnedStars - _spentStars).clamp(0, 99999);
 
   int get candyHighestUnlocked {
@@ -316,6 +321,7 @@ class AppState extends ChangeNotifier {
     }
     _balloonDifficulty = BalloonDifficulty.fromId(_read(data, 'balloonDiff', 'easy'));
     _balloonGems = _readInt(data, 'balloonGems');
+    zottel.load(data['zottel']);
     final upgrades = _read<Map<String, dynamic>>(data, 'balloonUpgrades', const {});
     for (final id in upgrades.keys) {
       _balloonUpgrades[id] = _readInt(upgrades, id);
@@ -488,6 +494,11 @@ class AppState extends ChangeNotifier {
   }
 
   /// Saves a won or lost level (0 stars) together with the gems earned in it.
+  void saveZottel() {
+    _save();
+    notifyListeners();
+  }
+
   void recordBalloonResult(int level, int stars, int score, int gems, [BalloonDifficulty d = BalloonDifficulty.easy]) {
     final prev = balloonLevelProgress(level, d);
     _balloonProgress[d]![level] = LevelProgress(
@@ -681,6 +692,7 @@ class AppState extends ChangeNotifier {
     _balloonDifficulty = BalloonDifficulty.easy;
     _balloonGems = 0;
     _balloonUpgrades.clear();
+    zottel.clear();
     _dashProgress.clear();
     _dashEndlessHighScore = 0;
     _candyProgress.clear();
@@ -748,6 +760,7 @@ class AppState extends ChangeNotifier {
       'balloonDiff': _balloonDifficulty.id,
       'balloonGems': _balloonGems,
       'balloonUpgrades': _balloonUpgrades,
+      'zottel': zottel.toJson(),
     };
     _prefs?.setString(_storageKey, jsonEncode(data));
   }

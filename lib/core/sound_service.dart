@@ -132,6 +132,31 @@ class SoundService {
   void playMeowHappy() => _play('meow_happy.wav', volume: 0.8);
   void playMeowOops() => _play('meow_oops.wav', volume: 0.72);
 
+  /// Plays a sound that the game made itself, [wav] is only asked for once.
+  /// These need the normal player mode, the fast one can only read files.
+  void playMade(String id, Uint8List Function() wav, {double volume = 0.8}) {
+    if (!appState.soundEnabled || !_started || _disposed) return;
+    unawaited(_playMade(id, wav, volume));
+  }
+
+  Future<void> _playMade(String id, Uint8List Function() wav, double volume) async {
+    try {
+      var player = _players[id];
+      if (player == null) {
+        player = _players[id] = AudioPlayer();
+        player.positionUpdater = null;
+        await player.setReleaseMode(ReleaseMode.stop);
+        await player.setVolume(volume);
+        await player.setSourceBytes(wav(), mimeType: 'audio/wav');
+      } else {
+        await player.stop();
+      }
+      if (!_disposed) await player.resume();
+    } catch (_) {
+      // Sound effects are never worth interrupting the game for.
+    }
+  }
+
   void hapticLight() {
     if (appState.hapticsEnabled) HapticFeedback.selectionClick();
   }
