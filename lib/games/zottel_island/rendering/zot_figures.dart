@@ -2,7 +2,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../models/zot_species.dart';
 import 'zot_brush.dart';
+import 'zot_figures_beach.dart';
 import 'zot_figures_meadow.dart';
+import 'zot_figures_volcano.dart';
 import 'zot_pen.dart';
 
 /// Draws a figure that stands on [foot]. [size] is about half its height.
@@ -22,7 +24,7 @@ void drawZot(
   canvas.save();
   canvas.translate(foot.dx, foot.dy);
   canvas.scale(size);
-  final flies = kind == ZotKind.fackelfalter;
+  final flies = kind == ZotKind.fackelfalter || kind == ZotKind.blubbi || kind == ZotKind.quallala;
   if (shadow) glow(canvas, Offset(0, flies ? 0.1 : -0.02), kind.grown ? 1.2 : 0.95, 0.24, const Color(0x77201038));
   final breathe = p.wave(4) * (mood == ZotMood.tired ? 0.03 : 0.012);
   canvas.scale(faceLeft ? -1 : 1, 1);
@@ -61,6 +63,42 @@ void drawZot(
       drawRussel(p);
     case ZotKind.rauchbaer:
       drawRauchbaer(p);
+    case ZotKind.blubbi:
+      drawBlubbi(p);
+    case ZotKind.blubberwal:
+      drawBlubberwal(p);
+    case ZotKind.eimerich:
+      drawEimerich(p);
+    case ZotKind.burgkrabbe:
+      drawBurgkrabbe(p);
+    case ZotKind.quietschi:
+      drawQuietschi(p);
+    case ZotKind.kaeptn:
+      drawKaeptn(p);
+    case ZotKind.ananasel:
+      drawAnanasel(p);
+    case ZotKind.ananashorn:
+      drawAnanashorn(p);
+    case ZotKind.poppel:
+      drawPoppel(p);
+    case ZotKind.popcorno:
+      drawPopcorno(p);
+    case ZotKind.glimmi:
+      drawGlimmi(p);
+    case ZotKind.glutbrocken:
+      drawGlutbrocken(p);
+    case ZotKind.zuendli:
+      drawZuendli(p);
+    case ZotKind.flammeise:
+      drawFlammeise(p);
+    case ZotKind.radi:
+      drawRadi(p);
+    case ZotKind.radieska:
+      drawRadieska(p);
+    case ZotKind.qualli:
+      drawQualli(p);
+    case ZotKind.quallala:
+      drawQuallala(p);
   }
   canvas.restore();
   if (mood == ZotMood.tired) {
@@ -91,6 +129,24 @@ const _heads = <ZotKind, (double, double, double)>{
   ZotKind.regenriese: (0.08, -0.5, 0.88),
   ZotKind.russel: (0.06, -0.2, 0.78),
   ZotKind.rauchbaer: (0.12, -0.62, 0.82),
+  ZotKind.blubbi: (0.1, 0, 0.9),
+  ZotKind.blubberwal: (0.4, 0.12, 0.86),
+  ZotKind.eimerich: (0.04, 0.3, 0.84),
+  ZotKind.burgkrabbe: (0.05, 0.3, 0.94),
+  ZotKind.quietschi: (0.32, -0.3, 0.78),
+  ZotKind.kaeptn: (0.32, -0.5, 0.92),
+  ZotKind.ananasel: (0.28, -0.16, 0.8),
+  ZotKind.ananashorn: (0.56, -0.12, 0.84),
+  ZotKind.poppel: (0.06, 0.02, 0.86),
+  ZotKind.popcorno: (0.06, -0.16, 0.86),
+  ZotKind.glimmi: (0.04, 0.08, 0.86),
+  ZotKind.glutbrocken: (0.08, -0.66, 0.74),
+  ZotKind.zuendli: (0.42, -0.04, 0.72),
+  ZotKind.flammeise: (0.38, -0.36, 0.86),
+  ZotKind.radi: (0.05, -0.04, 0.82),
+  ZotKind.radieska: (0.06, -0.32, 0.9),
+  ZotKind.qualli: (0.04, -0.04, 0.84),
+  ZotKind.quallala: (0.05, -0.2, 1.02),
 };
 
 /// Only the face, inside a round frame of radius [r].

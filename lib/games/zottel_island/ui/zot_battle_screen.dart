@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/app_state.dart';
 import '../../../core/sound_service.dart';
 import '../logic/zot_battle.dart';
+import '../models/zot_area.dart';
 import '../models/zot_save.dart';
 import '../models/zot_species.dart';
 import '../rendering/zot_battle_art.dart';
@@ -10,6 +11,7 @@ import '../rendering/zot_brush.dart';
 import '../rendering/zot_ground.dart' as ground;
 import '../rendering/zot_hand.dart';
 import '../rendering/zot_symbols.dart';
+import '../rendering/zot_world_art.dart' show crystalColors;
 import 'zot_ui.dart';
 
 /// Comes back with the finished phase, or null after running away.
@@ -17,7 +19,8 @@ class ZotBattleScreen extends StatefulWidget {
   final AppState appState;
   final SoundService sound;
   final ZotBattle battle;
-  const ZotBattleScreen({super.key, required this.appState, required this.sound, required this.battle});
+  final ZotTheme theme;
+  const ZotBattleScreen({super.key, required this.appState, required this.sound, required this.battle, this.theme = ZotTheme.meadow});
 
   @override
   State<ZotBattleScreen> createState() => ZotBattleScreenState();
@@ -39,6 +42,7 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
   late ZotMon _shown = battle.mine;
   late double _mineHealth = battle.mine.health, _wildHealth = 1;
   double _mineAim = 1, _wildAim = 1;
+  late BattleStatus _status = battle.status;
   double _idle = 0, _intro = 0;
   BattleReward? reward;
   double _rewardAt = 0;
@@ -49,12 +53,20 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
   void initState() {
     super.initState();
     _mineAim = _mineHealth;
+    _save.known.add('seen:${battle.wild.id}');
+    _save.discover('rule:thumb');
+    if (battle.boss case final b?) _save.discover('boss:${b.name}');
     WidgetsBinding.instance.addPostFrameCallback((_) => voice(battle.wild));
   }
 
   static double _length(BattleStep s) => switch (s.kind) {
         StepKind.attack => s.move == ZotMove.paw ? 0.95 : (s.move == ZotMove.special ? 1.5 : 1.25),
         StepKind.tired => 1.1,
+        StepKind.trick => 1.15,
+        StepKind.apple => 1.1,
+        StepKind.burn => 0.7,
+        StepKind.nap => 1.0,
+        StepKind.shell => 0.9,
         StepKind.dizzy => 0.9,
         StepKind.enter => 0.75,
         StepKind.bubble => bubbleTime(s.caught),
@@ -77,6 +89,18 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
     if (_steps.isEmpty) return;
     final s = _steps.first;
     switch (s.kind) {
+      case StepKind.trick:
+        sound.playShield();
+        voice(s.mine ? _shown.kind : battle.wild);
+        _save.discover('trick:${s.trick!.name}');
+      case StepKind.apple:
+        sound.playTap();
+      case StepKind.burn:
+        sound.playBrick(1);
+      case StepKind.nap:
+        sound.playSwap();
+      case StepKind.shell:
+        sound.playMetal();
       case StepKind.enter:
         _shown = battle.mine;
         _mineHealth = _mineAim = _shown.health;
@@ -109,10 +133,20 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
     }
     _t += dt;
     final s = _steps.first;
+    if (s.kind != StepKind.attack && s.kind != StepKind.enter && !_hitDone && _t >= _length(s) * (s.kind == StepKind.trick ? 0.75 : 0.45)) {
+      if (s.kind != StepKind.bubble) _hitDone = true;
+      if (s.kind == StepKind.apple || (s.kind == StepKind.trick && s.trick == ZotTrick.heal)) sound.playPowerUp();
+      if (s.effect == 0) sound.playInvalid();
+      _mineAim = s.mineHealth;
+      _wildAim = s.wildHealth;
+      _status = s.status;
+    }
+    if (s.kind == StepKind.enter) _status = s.status;
     if (s.kind == StepKind.attack && !_hitDone && _t >= _hitAt(s)) {
       _hitDone = true;
       _mineAim = s.mineHealth;
       _wildAim = s.wildHealth;
+      _status = s.status;
       if (s.big || s.move == ZotMove.special) {
         sound.playExplosion();
         sound.hapticHeavy();
@@ -143,6 +177,10 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
 
   void _finish() {
     reward = settle(_save, battle);
+    if (reward!.gift == CatchGift.star) _save.discover('thing:star');
+    for (final m in reward!.learned) {
+      _save.discover('trick:${m.kind.trick.name}');
+    }
     app.saveZottel();
     _rewardAt = clock.value;
     switch (battle.phase) {
@@ -150,7 +188,7 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
         sound.playWin();
         voice(battle.wild);
       case BattlePhase.won:
-        battle.boss ? sound.playWin() : sound.playSpecial();
+        battle.boss != null ? sound.playWin() : sound.playSpecial();
       default:
         sound.playFail();
     }
@@ -163,6 +201,8 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
     if (busy || !running) return;
     if (b == BattleButton.away) {
       sound.playSwap();
+      _save.apples = battle.apples;
+      app.saveZottel();
       Navigator.of(context).pop();
       return;
     }
@@ -170,7 +210,9 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
     final steps = switch (b) {
       BattleButton.paw => battle.attack(ZotMove.paw),
       BattleButton.element => battle.attack(ZotMove.element),
+      BattleButton.trick => battle.attack(ZotMove.trick),
       BattleButton.special => battle.attack(ZotMove.special),
+      BattleButton.apple => battle.eatApple(),
       BattleButton.bubble => battle.throwBubble(),
       _ => swap < _others.length ? battle.swap(_others[swap]) : const <BattleStep>[],
     };
@@ -180,7 +222,13 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
     }
     sound.playTap();
     if (b == BattleButton.paw || b == BattleButton.element) _learned('paw');
+    if (b == BattleButton.bubble) _save.discover('thing:bubble');
     if (b == BattleButton.bubble && steps.first.caught) _learned('bubble');
+    if (b == BattleButton.element) _save.discover('rule:energy');
+    if (b == BattleButton.element && steps.first.effect != 1) _save.discover('rule:wheel');
+    if (b == BattleButton.special) _save.discover('rule:super');
+    if (b == BattleButton.trick) _learned('trick');
+    if (b == BattleButton.apple) _learned('apple');
     _play(steps);
   }
 
@@ -194,10 +242,29 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
     if (battle.phase == BattlePhase.swap) return _idle > 1 ? _swapHint : null;
     if (!_save.hints.contains('paw')) return _idle > 0.6 ? BattleButton.paw : null;
     if (battle.dizzy && !_save.hints.contains('bubble')) return _idle > 0.4 ? BattleButton.bubble : null;
+    if (_idle > 1.2 && battle.can(ZotMove.trick) && !_save.hints.contains('trick') && battle.rate(ZotMove.trick).index >= ZotRating.good.index) return BattleButton.trick;
+    if (_idle > 1 && battle.canEat && !_save.hints.contains('apple') && battle.rateApple == ZotRating.great) return BattleButton.apple;
     if (_idle < 6) return null;
-    if (battle.catchChance > 0.6) return BattleButton.bubble;
-    if (battle.can(ZotMove.special)) return BattleButton.special;
-    return battle.can(ZotMove.element) && battle.effect > 1 ? BattleButton.element : BattleButton.paw;
+    // The best thumb
+    final list = [for (final e in rates.entries) if (e.key != BattleButton.teamA && e.key != BattleButton.teamB) e]..sort((a, b) => b.value.index - a.value.index);
+    return list.first.key;
+  }
+
+  /// A thumb for everything that can be pressed now.
+  Map<BattleButton, ZotRating> get rates {
+    final others = _others;
+    return {
+      if (battle.phase == BattlePhase.choose) ...{
+        BattleButton.paw: battle.rate(ZotMove.paw),
+        if (battle.can(ZotMove.element)) BattleButton.element: battle.rate(ZotMove.element),
+        if (battle.can(ZotMove.trick)) BattleButton.trick: battle.rate(ZotMove.trick),
+        if (battle.can(ZotMove.special)) BattleButton.special: battle.rate(ZotMove.special),
+        if (battle.boss == null) BattleButton.bubble: battle.rateBubble,
+        if (battle.canEat) BattleButton.apple: battle.rateApple,
+      },
+      for (final (n, i) in others.take(2).indexed)
+        if (battle.canSwap(i)) (n == 0 ? BattleButton.teamA : BattleButton.teamB): battle.rateSwap(i),
+    };
   }
 
   BattleButton? get _swapHint {
@@ -211,7 +278,7 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
     final s = _steps.firstOrNull;
     var mineMood = ZotMood.normal, wildMood = ZotMood.normal;
     double mineAttack = 0, wildAttack = 0, shot = 0, impact = 0, yawn = 0, enter = 1;
-    if (battle.dizzy) wildMood = ZotMood.tired;
+    if (battle.dizzy || _status.nap > 0) wildMood = ZotMood.tired;
     if (_shown.tired && _mineAim <= 0) mineMood = ZotMood.tired;
     final attack = s?.kind == StepKind.attack ? s : null;
     if (attack != null) {
@@ -219,7 +286,7 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
       attack.mine ? mineAttack = a : wildAttack = a;
       if (attack.move != ZotMove.paw) shot = ((_t - 0.25) / (hit - 0.25)).clamp(0.0, 1.0);
       impact = ((_t - hit) / 0.32).clamp(0.0, 1.0);
-      final hurt = _t > hit;
+      final hurt = _t > hit && attack.effect > 0;
       if (hurt) {
         attack.mine ? wildMood = ZotMood.hurt : mineMood = ZotMood.hurt;
       } else if (attack.effect > 1 && shot > 0) {
@@ -229,10 +296,11 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
     if (s?.kind == StepKind.yawn) yawn = sin((_t / 1.3).clamp(0, 1) * pi / 2);
     if (s == null && battle.yawning) yawn = 1;
     if (attack != null && attack.mine && battle.yawning) yawn = 0.4;
+    if (s?.kind == StepKind.burn) s!.mine ? mineMood = ZotMood.hurt : wildMood = ZotMood.hurt;
     if (s?.kind == StepKind.enter) enter = _t / 0.6;
     if (_intro < 0.6) enter = _intro / 0.6;
     if (battle.phase == BattlePhase.won && s?.kind != StepKind.attack) {
-      wildMood = battle.boss ? ZotMood.joy : ZotMood.tired;
+      wildMood = battle.boss != null ? ZotMood.joy : ZotMood.tired;
       mineMood = ZotMood.joy;
     }
     if (reward != null && battle.phase == BattlePhase.caught) mineMood = ZotMood.joy;
@@ -242,7 +310,9 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
       mineAttack: mineAttack, wildAttack: wildAttack, mineMood: mineMood, wildMood: wildMood,
       mineHealth: _mineHealth, wildHealth: _wildHealth, energy: battle.energy, superCharge: battle.charge,
       catchEase: battle.catchChance, mineLevel: _shown.level, wildLevel: battle.wildLevel,
-      yawn: yawn, enter: enter,
+      yawn: yawn, enter: enter, status: _status, apples: battle.apples, knowsTrick: _shown.knowsTrick, rates: busy ? const {} : rates,
+      trickTime: s != null && (s.kind == StepKind.trick || s.kind == StepKind.apple) ? (_t / _length(s)).clamp(0.001, 0.999) : 0,
+      trick: s?.trick, trickMine: s?.mine ?? true, eating: s?.kind == StepKind.apple,
       shot: shot, shotFromWild: attack != null && !attack.mine, shotBig: attack != null && (attack.big || attack.move == ZotMove.special),
       impact: impact, impactOnWild: attack?.mine ?? true, strong: attack == null ? 1 : (attack.big ? 1.6 : attack.effect),
       bubble: s?.kind == StepKind.bubble ? _t : (battle.phase == BattlePhase.caught ? bubbleTime(true) : null), caught: s?.caught ?? battle.phase == BattlePhase.caught,
@@ -252,7 +322,7 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
 
   void _paint(Canvas c, Size size) {
     final z = spritesFor(1, size);
-    z.still(c, 'back', Offset.zero & size, (c) => paintBattleMeadow(c, size), maxScale: 1400 / size.width);
+    z.still(c, 'back', Offset.zero & size, (c) => paintBattleMeadow(c, size, widget.theme), maxScale: 1400 / size.width);
     paintBattle(c, size, look(), background: false, sprites: z);
     if (hint case final h?) {
       final r = battleButtons(size)[h]!;
@@ -283,9 +353,9 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
           at(c, 0, 0, () => c.drawPath(polygon(const [Offset(0, 0), Offset(-0.13, -1), Offset(0.13, -1)]), fill(const Color(0x55FFE27A))), turn: i * pi / 6);
         }
       }, sx: 420 * s * max(0.01, pop(0)), turn: time * 0.3);
-      if (battle.boss) {
-        z.brummstumpf(c, mid + Offset(-190 * s, 150 * s), 120 * s, time: time, mood: ZotMood.joy);
-        _crystal(c, mid + Offset(190 * s, 120 * s), 210 * s * pop(0.4));
+      if (battle.boss case final boss?) {
+        z.boss(c, boss, mid + Offset(-190 * s, 150 * s), 120 * s, time: time, mood: ZotMood.joy);
+        _crystal(c, mid + Offset(190 * s, 120 * s), 210 * s * pop(0.4), crystalColors[boss]!);
       } else {
         z.zot(c, star, mid + Offset(0, 130 * s), 150 * s, time: time, mood: ZotMood.joy);
       }
@@ -308,15 +378,22 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
       if (k <= 0) continue;
       z.face(c, m.kind, o, 50 * s, time: time, mood: ZotMood.joy);
       levelStar(c, o + Offset(52 * s, 34 * s), 27 * s * k, m.level);
+      // A new trick is worth more than an arrow
+      if (r.learned.contains(m)) {
+        final q = o + Offset(-84 * s, 0);
+        glow(c, q, 74 * s, 74 * s, const Color(0xCCFFF3A0));
+        at(c, q.dx, q.dy, () => trickSign(c, m.kind.trick), sx: 36 * s * k);
+        continue;
+      }
       solid(c, polygon([for (final p in const [Offset(0, -1), Offset(0.8, 0), Offset(0.32, 0), Offset(0.32, 0.9), Offset(-0.32, 0.9), Offset(-0.32, 0), Offset(-0.8, 0)]) o + Offset(-74 * s, sin(time * 5) * 6 * s) + p * 26 * s * k]), const Color(0xFF55D84F), edge: 4 * s);
     }
   }
 
-  void _crystal(Canvas c, Offset o, double h) {
+  void _crystal(Canvas c, Offset o, double h, Color col) {
     if (h <= 0) return;
     at(c, o.dx, o.dy, () {
-      glow(c, const Offset(0, -0.5), 0.8, 0.9, const Color(0xAA9CF06A));
-      solid(c, polygon(const [Offset(0, 0), Offset(-0.28, -0.36), Offset(-0.14, -1), Offset(0.14, -1), Offset(0.28, -0.36)]), const Color(0xFF7BE05A), edge: 0.035);
+      glow(c, const Offset(0, -0.5), 0.8, 0.9, tint(col, 0.3).withValues(alpha: 0.67));
+      solid(c, polygon(const [Offset(0, 0), Offset(-0.28, -0.36), Offset(-0.14, -1), Offset(0.14, -1), Offset(0.28, -0.36)]), col, edge: 0.035);
       c.drawPath(polygon(const [Offset(0, -0.02), Offset(-0.09, -0.36), Offset(0, -0.97), Offset(0.09, -0.36)]), fill(const Color(0x77FFFFFF)));
     }, sx: h);
   }
@@ -330,7 +407,9 @@ class ZotBattleScreenState extends ZotState<ZotBattleScreen> {
   static const _labels = {
     BattleButton.paw: 'Rempler',
     BattleButton.element: 'Element-Angriff',
+    BattleButton.trick: 'Trick',
     BattleButton.special: 'Super-Angriff',
+    BattleButton.apple: 'Apfel essen',
     BattleButton.bubble: 'Fangen',
     BattleButton.teamA: 'Tauschen',
     BattleButton.teamB: 'Tauschen',

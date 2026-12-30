@@ -1,8 +1,10 @@
 import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import '../logic/zot_battle.dart';
+import '../models/zot_area.dart';
 import '../models/zot_species.dart';
-import 'zot_bosses.dart';
+import 'zot_bosses_more.dart';
 import 'zot_brush.dart';
 import 'zot_sprites.dart';
 import 'zot_symbols.dart';
@@ -10,7 +12,7 @@ import 'zot_symbols.dart';
 /// Everything the battle picture shows at one moment.
 class BattleLook {
   final ZotKind mine, wild;
-  final bool boss;
+  final ZotBoss? boss;
 
   /// The other members of the team with their health.
   final List<(ZotKind, double)> team;
@@ -40,12 +42,25 @@ class BattleLook {
   final double? bubble;
   final bool caught;
 
+  /// Shield, fire, sleep and all that.
+  final BattleStatus status;
+  final int apples;
+  final bool knowsTrick;
+
+  /// How good every button is right now. Those without one get no thumb.
+  final Map<BattleButton, ZotRating> rates;
+
+  /// A trick or an apple on its way from 0 to 1.
+  final double trickTime;
+  final ZotTrick? trick;
+  final bool trickMine, eating;
+
   /// Which buttons work right now.
   final bool choosing, swapOnly;
   const BattleLook({
     required this.mine,
     required this.wild,
-    this.boss = false,
+    this.boss,
     this.team = const [],
     this.time = 0.5,
     this.mineAttack = 0,
@@ -69,6 +84,14 @@ class BattleLook {
     this.enter = 1,
     this.bubble,
     this.caught = false,
+    this.status = const BattleStatus(),
+    this.apples = 0,
+    this.knowsTrick = true,
+    this.rates = const {},
+    this.trickTime = 0,
+    this.trick,
+    this.trickMine = true,
+    this.eating = false,
     this.choosing = true,
     this.swapOnly = false,
   });
@@ -78,23 +101,22 @@ class BattleLook {
 const double bubbleFly = 0.5, bubbleWobble = 0.45;
 double bubbleTime(bool caught) => bubbleFly + bubbleWobble * (caught ? 3 : 2) + (caught ? 0.5 : 0.35);
 
-enum BattleButton { paw, element, special, bubble, teamA, teamB, away }
+enum BattleButton { paw, element, trick, special, bubble, apple, teamA, teamB, away }
 
 /// Places of all buttons. Works for wide phones and for tablets.
 Map<BattleButton, Rect> battleButtons(Size size) {
-  final s = size.height / 800, b = 158 * s, gap = 24 * s, y = size.height - b - 34 * s;
-  final small = 124 * s;
-  final total = b * 4 + small * 2 + gap * 6;
-  var x = (size.width - total) / 2;
+  final s = size.height / 800, k = min(s, size.width / 1250), b = 144 * k, gap = 18 * k, y = size.height - b - 34 * s;
+  final small = 114 * k;
+  var x = (size.width - (b * 5 + small * 3 + gap * 8.4)) / 2;
   final out = <BattleButton, Rect>{};
-  for (final k in const [BattleButton.paw, BattleButton.element, BattleButton.special, BattleButton.bubble]) {
-    if (k == BattleButton.bubble) x += gap / 2;
-    out[k] = Rect.fromLTWH(x, y, b, b);
+  for (final n in const [BattleButton.paw, BattleButton.element, BattleButton.trick, BattleButton.special, BattleButton.bubble]) {
+    if (n == BattleButton.bubble) x += gap * 0.7;
+    out[n] = Rect.fromLTWH(x, y, b, b);
     x += b + gap;
   }
-  x += gap / 2;
-  for (final k in const [BattleButton.teamA, BattleButton.teamB]) {
-    out[k] = Rect.fromLTWH(x, y + (b - small) / 2, small, small);
+  x += gap * 0.7;
+  for (final n in const [BattleButton.apple, BattleButton.teamA, BattleButton.teamB]) {
+    out[n] = Rect.fromLTWH(x, y + (b - small) / 2, small, small);
     x += small + gap;
   }
   out[BattleButton.away] = Rect.fromLTWH(28 * s, 24 * s, 88 * s, 88 * s);
@@ -102,8 +124,9 @@ Map<BattleButton, Rect> battleButtons(Size size) {
 }
 
 /// Hills and sky. Does not move, so it can be kept as a picture.
-void paintBattleMeadow(Canvas c, Size size) {
+void paintBattleMeadow(Canvas c, Size size, [ZotTheme theme = ZotTheme.meadow]) {
   final s = size.height / 800, w = size.width;
+  if (theme != ZotTheme.meadow) return _paintBattleFar(c, size, theme);
   c.drawRect(Offset.zero & size, Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, 440 * s), const [Color(0xFF58B9F5), Color(0xFFBDE9FF), Color(0xFFFFF3CF)], const [0, 0.65, 1]));
   glow(c, Offset(w * 0.5, 120 * s), 300 * s, 300 * s, const Color(0x99FFFFFF));
   for (final (x, y, k) in const [(0.16, 170.0, 0.9), (0.4, 80.0, 0.6), (0.74, 60.0, 0.75), (0.93, 190.0, 1.0)]) {
@@ -143,15 +166,71 @@ void paintBattleMeadow(Canvas c, Size size) {
   }
 }
 
+/// The beach with the sea, or the mountain that smokes.
+void _paintBattleFar(Canvas c, Size size, ZotTheme theme) {
+  final s = size.height / 800, w = size.width, beach = theme == ZotTheme.beach, rng = Random(7);
+  c.drawRect(Offset.zero & size, Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, 440 * s), beach ? const [Color(0xFF3FB2F5), Color(0xFFA8E6FF), Color(0xFFFFF6D8)] : const [Color(0xFF4A2F5E), Color(0xFFC2576A), Color(0xFFFFB56B)], const [0, 0.65, 1]));
+  if (beach) {
+    glow(c, Offset(w * 0.82, 110 * s), 210 * s, 210 * s, const Color(0xCCFFF3A8));
+    c.drawCircle(Offset(w * 0.82, 110 * s), 54 * s, fill(const Color(0xFFFFF0A0)));
+  }
+  for (final (x, y, k) in const [(0.16, 150.0, 0.9), (0.42, 70.0, 0.6), (0.68, 170.0, 0.7)]) {
+    at(c, w * x, y * s, () {
+      c.drawPath(fluff(100, 34, 9, bump: 0.3), fill(beach ? const Color(0xF2FFFFFF) : const Color(0x886A4568)));
+      c.drawPath(fluff(56, 34, 8, bump: 0.25).shift(const Offset(-8, -26)), fill(beach ? const Color(0xF2FFFFFF) : const Color(0x886A4568)));
+    }, sx: k * s);
+  }
+  if (beach) {
+    final sea = Rect.fromLTRB(0, 300 * s, w, 450 * s);
+    c.drawRect(sea, vertical(sea, const Color(0xFF1F86D6), const Color(0xFF6FE0EE)));
+    for (var i = 0; i < 60; i++) {
+      final y = 308 + rng.nextDouble() * 112, l = (10 + (y - 300) * 0.3) * s, o = Offset(rng.nextDouble() * w, y * s);
+      c.drawLine(o, o + Offset(l, 0), line(const Color(0xAAFFFFFF), (1.5 + (y - 300) / 60) * s));
+    }
+    // An island far away
+    c.drawPath(Path()..moveTo(w * 0.42, 302 * s)..quadraticBezierTo(w * 0.5, 252 * s, w * 0.58, 302 * s)..close(), fill(const Color(0xFF6FBF7A)));
+  } else {
+    for (final (x, h, k, col) in const [(0.5, 300.0, 1.0, Color(0xFF6B4660)), (0.14, 170.0, 0.7, Color(0xFF7D526A)), (0.88, 190.0, 0.75, Color(0xFF7D526A))]) {
+      final top = Offset(w * x, (430 - h) * s), half = 330 * k * s;
+      if (k == 1) glow(c, top, 170 * s, 130 * s, const Color(0xCCFF8A2E));
+      c.drawPath(polygon([Offset(top.dx - half, 440 * s), top - Offset(46 * k * s, 0), top + Offset(46 * k * s, 0), Offset(top.dx + half, 440 * s)]), vertical(Rect.fromLTRB(0, top.dy, w, 440 * s), col, tint(col, 0.2)));
+      for (final (dx, len) in const [(-16.0, 0.34), (10.0, 0.62), (30.0, 0.26)]) {
+        final run = Path()..moveTo(top.dx + dx * k * s, top.dy)..quadraticBezierTo(top.dx + dx * 1.4 * k * s, top.dy + h * len * 0.5 * s, top.dx + dx * 3 * k * s, top.dy + h * len * s);
+        c.drawPath(run, line(const Color(0xFFFF6A1F), 13 * k * s));
+        c.drawPath(run, line(const Color(0xFFFFD25A), 5 * k * s));
+      }
+    }
+  }
+  final ground = Path()..moveTo(0, size.height);
+  for (var i = 0; i <= 48; i++) {
+    ground.lineTo(i / 48 * w, (428 + sin(i / 48 * 9) * 9) * s);
+  }
+  ground..lineTo(w, size.height)..close();
+  if (beach) c.drawPath(ground.shift(Offset(0, -7 * s)), fill(Colors.white));
+  c.drawPath(ground, vertical(Rect.fromLTRB(0, 420 * s, w, size.height), beach ? const Color(0xFFFFF0C4) : const Color(0xFFA37A86), beach ? const Color(0xFFE9C177) : const Color(0xFF5E4058)));
+  for (var i = 0; i < 260; i++) {
+    final y = 440 + pow(rng.nextDouble(), 1.4) * 360, near = (y - 420) / 380;
+    c.drawCircle(Offset(rng.nextDouble() * w, y * s), (1.5 + near * 4) * s, fill(beach ? (i.isEven ? const Color(0x88C79A5C) : const Color(0xCCFFFFFF)) : (i.isEven ? const Color(0x884A3548) : const Color(0x66E8C8BC))));
+  }
+  for (var i = 0; i < 12; i++) {
+    final o = Offset((i + rng.nextDouble()) / 12 * w, (456 + rng.nextDouble() * 130) * s);
+    if (beach) {
+      i.isEven ? solid(c, starPath(o, 15 * s, inner: 0.5), const Color(0xFFFF9A5A), edge: 2.5 * s) : at(c, o.dx, o.dy, () => shellSign(c), sx: 15 * s, turn: rng.nextDouble() - 0.5);
+    } else {
+      flame(c, o.dx, o.dy, (14 + rng.nextDouble() * 16) * s, i.toDouble());
+    }
+  }
+}
+
 (Offset mine, Offset wild) battleSpots(Size size) {
   final s = size.height / 800, half = min(size.width * 0.27, 360 * s);
   return (Offset(size.width / 2 - half, 566 * s), Offset(size.width / 2 + half, 496 * s));
 }
 
-void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, ZotSprites? sprites}) {
+void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, ZotSprites? sprites, ZotTheme theme = ZotTheme.meadow}) {
   final z = sprites ?? ZotSprites.direct();
   final s = size.height / 800;
-  if (background) paintBattleMeadow(c, size);
+  if (background) paintBattleMeadow(c, size, theme);
   final (mine, wild) = battleSpots(size);
   // Round clearings below the figures
   for (final (o, r) in [(mine, 200.0), (wild, 175.0)]) {
@@ -162,17 +241,17 @@ void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, Zot
       c.drawOval(rect.deflate(10 * s), line(const Color(0x66B98B52), 3 * s));
     });
   }
-  final mineSize = (b.mine.grown ? 142 : 124) * s, wildSize = (b.boss ? 150 : (b.wild.grown ? 128 : 110)) * s;
+  final mineSize = (b.mine.grown ? 142 : 124) * s, wildSize = (b.boss != null ? 150 : (b.wild.grown ? 128 : 110)) * s;
   final lunge = sin(b.mineAttack.clamp(0, 1) * pi), lunge2 = sin(b.wildAttack.clamp(0, 1) * pi);
-  if (b.choosing && b.bubble == null && !b.boss) _catchRing(c, wild - Offset(0, wildSize * 0.95), wildSize * 1.42, b.catchEase, b.time);
+  if (b.choosing && b.bubble == null && b.boss == null) _catchRing(c, wild - Offset(0, wildSize * 0.95), wildSize * 1.42, b.catchEase, b.time);
   final middle = wild - Offset(0, wildSize * 0.95);
 
   // The wild one, maybe inside of a bubble
   final flown = b.bubble, inside = flown != null && flown >= bubbleFly;
   final stay = bubbleFly + bubbleWobble * (b.caught ? 3 : 2);
   final free = inside && !b.caught && flown > stay;
-  if (b.boss) {
-    z.brummstumpf(c, wild - Offset(lunge2 * 60 * s, 0), wildSize, time: b.time, attack: b.wildAttack, yawn: b.yawn, mood: b.wildMood);
+  if (b.boss case final boss?) {
+    z.boss(c, boss, wild - Offset(lunge2 * 60 * s, 0), wildSize, time: b.time, attack: b.wildAttack, warn: b.yawn, heat: b.status.heat, shell: b.status.shell, mood: b.wildMood);
   } else if (!inside || free) {
     z.zot(c, b.wild, wild - Offset(lunge2 * (b.shotFromWild ? 24 : 90) * s, 0), wildSize, time: b.time + 0.8, attack: b.wildAttack, mood: b.wildMood, faceLeft: true);
   }
@@ -202,6 +281,23 @@ void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, Zot
   final drop = Curves.bounceOut.transform(b.enter.clamp(0, 1));
   z.zot(c, b.mine, mine + Offset(lunge * (b.shot > 0 && !b.shotFromWild ? 24 : 90) * s, -(1 - drop) * 420 * s), mineSize, time: b.time, attack: b.mineAttack, mood: b.mineMood);
   final mineBody = mine + Offset(20 * s, -130 * s);
+  _aura(c, z, mineBody - Offset(20 * s, 0), mineSize, b.time, shield: b.status.mineShield, burn: b.status.mineBurn, boost: b.status.mineBoost);
+  if (!inside) _aura(c, z, middle, wildSize, b.time, shield: b.status.wildShield, burn: b.status.wildBurn, boost: b.status.wildBoost, nap: b.status.nap > 0);
+  if (b.trickTime > 0 && b.trickTime < 1) {
+    final from = b.trickMine ? mineBody : middle, over = b.trick == ZotTrick.burn || b.trick == ZotTrick.nap;
+    final to = over ? (b.trickMine ? middle : mineBody) : from, t = b.trickTime;
+    final o = b.eating
+        ? Offset.lerp(battleButtons(size)[BattleButton.apple]!.center, mineBody - Offset(0, 40 * s), Curves.easeIn.transform(min(1, t * 2)))!
+        : Offset.lerp(from, to, Curves.easeInOut.transform(t))! - Offset(0, sin(t * pi) * 130 * s);
+    final k = (b.eating ? (t < 0.5 ? 1.0 : 0.0) : sin(min(1, t * 1.3) * pi / 2)) * 62 * s;
+    if (k > 1) at(c, o.dx, o.dy, () => b.eating ? appleSign(c) : trickSign(c, b.trick ?? ZotTrick.heal), sx: k);
+    if ((b.eating && t > 0.5) || b.trick == ZotTrick.heal) {
+      for (var i = 0; i < 6; i++) {
+        final f = ((b.eating ? t * 2 - 1 : t) * 1.4 - i * 0.07).clamp(0.0, 1.0);
+        if (f > 0 && f < 1) heart(c, from + Offset((i - 2.5) * 46 * s, (40 - f * 190) * s), 20 * s * sin(f * pi));
+      }
+    }
+  }
   if (b.shot > 0 && b.shot < 1) {
     final from = b.shotFromWild ? middle : mineBody + Offset(90 * s, -20 * s), to = b.shotFromWild ? mineBody : middle;
     final o = Offset.lerp(from, to, b.shot)! - Offset(0, sin(b.shot * pi) * 70 * s);
@@ -216,7 +312,7 @@ void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, Zot
   }
   for (final (o, e, health, level, boss) in [
     (mine - Offset(0, mineSize * 2.42 + 40 * s), b.mine.element, b.mineHealth, b.mineLevel, false),
-    (wild - Offset(0, b.boss ? wildSize * 2.42 + 14 * s : wildSize * 2.42 + 40 * s), b.wild.element, b.wildHealth, b.wildLevel, b.boss),
+    (wild - Offset(0, b.boss != null ? wildSize * 2.42 + 14 * s : wildSize * 2.42 + 40 * s), b.wild.element, b.wildHealth, b.wildLevel, b.boss != null),
   ]) {
     final wide = boss ? 360.0 : 236.0;
     z.still(c, ('bar', boss, o, e, (health * 100).round(), level), Rect.fromCenter(center: o, width: (wide + 84) * s, height: 130 * s), (c) => _healthBar(c, o, s, e, health, level, wide));
@@ -236,19 +332,19 @@ void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, Zot
 
   final pulse = 0.55 + sin(b.time * 4) * 0.35;
   face(BattleButton.paw, const Color(0xFFF2A65A), (r) => z.still(c, 'paw', r, (c) => at(c, r.center.dx, r.center.dy, () => pawSign(c), sx: r.width * 0.37)));
-  final effect = b.mine.element.beats == b.wild.element ? ZotMood.scared : (b.wild.element.beats == b.mine.element ? ZotMood.joy : ZotMood.normal);
-  face(BattleButton.element, b.mine.element.color, enabled: b.energy > 0, glowing: b.energy > 0 && effect == ZotMood.scared ? pulse : 0, (r) {
-    z.still(c, ('sign', b.mine.element), r, (c) => elementSign(c, b.mine.element, r.center - Offset(r.width * 0.12, r.width * 0.13), r.width * 0.28));
-    // What the other one thinks about it
-    if (b.boss) {
-      _stumpFace(c, z, r.topRight + Offset(-r.width * 0.16, r.width * 0.16), r.width * 0.25, effect);
+  double glowOf(BattleButton k) => b.rates[k] == ZotRating.great ? pulse : 0;
+  face(BattleButton.element, b.mine.element.color, enabled: b.energy > 0, glowing: b.energy > 0 ? glowOf(BattleButton.element) : 0, (r) {
+    z.still(c, ('sign', b.mine.element), r, (c) => elementSign(c, b.mine.element, r.center - Offset(0, r.width * 0.11), r.width * 0.3));
+    _energy(c, r, b.energy, 3);
+  });
+  final trick = b.knowsTrick && b.energy > 0;
+  face(BattleButton.trick, trickColors[b.mine.trick]!, enabled: trick, glowing: trick ? glowOf(BattleButton.trick) : 0, (r) {
+    final o = r.center - Offset(0, r.width * 0.09);
+    z.sign(c, ('trick', b.mine.trick), o, r.width * 0.29, (c) => trickSign(c, b.mine.trick), alpha: b.knowsTrick ? 1 : 0.35);
+    if (b.knowsTrick) {
+      _energy(c, r, min(b.energy, 1), 1);
     } else {
-      z.face(c, b.wild, r.topRight + Offset(-r.width * 0.16, r.width * 0.16), r.width * 0.25, time: b.time, mood: effect);
-    }
-    for (var i = 0; i < 3; i++) {
-      final o = Offset(r.left + r.width * (0.26 + i * 0.24), r.bottom - r.width * 0.15), full = i < b.energy;
-      if (full) glow(c, o, r.width * 0.14, r.width * 0.14, const Color(0xCCFFF3A0));
-      ball(c, o.dx, o.dy, r.width * 0.075, r.width * 0.075, full ? const Color(0xFFFFE25E) : const Color(0xFF6A7284), edge: r.width * 0.016);
+      levelStar(c, r.bottomRight - Offset(r.width * 0.24, r.width * 0.24), r.width * 0.2, ZotTrick.level);
     }
   });
   final ready = b.superCharge >= 1 && b.mine.grown;
@@ -267,9 +363,13 @@ void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, Zot
       z.shadowOf(c, b.mine.big, r.center + Offset(0, r.width * 0.2), r.width * 0.18);
     }
   });
-  face(BattleButton.bubble, const Color(0xFF3FC6D8), enabled: !b.boss, glowing: b.catchEase > 0.6 ? pulse : 0, (r) {
+  face(BattleButton.bubble, const Color(0xFF3FC6D8), enabled: b.boss == null, glowing: b.catchEase > 0.6 ? pulse : 0, (r) {
     z.still(c, 'bubble', r, (c) => soapBubble(c, r.center, r.width * 0.36, 0));
-    if (!b.boss) at(c, r.center.dx, r.center.dy + r.width * 0.18, () => z.zot(c, b.wild, Offset.zero, r.width * 0.19, time: b.time, mood: ZotMood.joy, shadow: false));
+    if (b.boss == null) at(c, r.center.dx, r.center.dy + r.width * 0.18, () => z.zot(c, b.wild, Offset.zero, r.width * 0.19, time: b.time, mood: ZotMood.joy, shadow: false));
+  });
+  face(BattleButton.apple, const Color(0xFF8FD46A), enabled: b.apples > 0 && b.mineHealth < 0.995, glowing: b.apples > 0 ? glowOf(BattleButton.apple) : 0, (r) {
+    z.sign(c, 'heal', r.center, r.width * 0.34, healSign);
+    _count(c, r.bottomRight - Offset(r.width * 0.14, r.width * 0.12), r.width * 0.19, b.apples);
   });
   for (final (i, (k, health)) in b.team.take(2).indexed) {
     final asleep = health <= 0, good = !asleep && (k.element.beats == b.wild.element || b.swapOnly) && b.choosing;
@@ -281,6 +381,14 @@ void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, Zot
     at(c, o.dx + r.width * 0.34, o.dy + r.width * 0.34, () {
       z.still(c, ('small', k.element), Rect.fromCircle(center: Offset.zero, radius: r.width * 0.2), (c) => elementSign(c, k.element, Offset.zero, r.width * 0.17));
     });
+  }
+  // Thumbs: how good is it against this one?
+  if (act || b.swapOnly) {
+    for (final MapEntry(:key, :value) in b.rates.entries) {
+      final r = at_[key]!, big = value == ZotRating.great, team = key == BattleButton.teamA || key == BattleButton.teamB;
+      final o = r.topRight + Offset(-r.width * (team ? 0.06 : 0.1), r.width * (team ? 0.0 : 0.06) - (big ? sin(b.time * 4).abs() * 7 * s : 0));
+      z.sign(c, ('thumb', value), o, (big ? 30 : 26) * s, (c) => thumbSign(c, value));
+    }
   }
   final a = at_[BattleButton.away]!;
   z.still(c, 'away', a.inflate(a.width * 0.1), (c) {
@@ -324,18 +432,45 @@ void healthRing(Canvas c, Offset o, double r, double health) {
 
 Color healthColor(double health) => health > 0.5 ? const Color(0xFF55D84F) : (health > 0.25 ? const Color(0xFFFFC62E) : const Color(0xFFFF4F4F));
 
-void _stumpFace(Canvas c, ZotSprites z, Offset o, double r, ZotMood mood) {
-  c.save();
-  c.translate(o.dx, o.dy);
-  z.still(c, ('stumpface', r, mood), Rect.fromCircle(center: Offset.zero, radius: r * 1.1), (c) {
-    c.drawCircle(Offset.zero, r, fill(const Color(0xFFCDEBA0)));
-    c.save();
-    c.clipPath(Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r)));
-    drawBrummstumpf(c, Offset(0, r * 1.15), r * 1.05, mood: mood);
-    c.restore();
-    c.drawCircle(Offset.zero, r, line(Colors.white, r * 0.13));
-  });
-  c.restore();
+/// What the fight has left on a figure.
+void _aura(Canvas c, ZotSprites z, Offset o, double size, double time, {int shield = 0, int burn = 0, bool boost = false, bool nap = false}) {
+  if (burn > 0) {
+    for (final (x, y, k) in const [(-0.7, 0.75, 0.55), (0.62, 0.8, 0.6), (-0.2, 0.95, 0.45), (0.3, 0.98, 0.4)]) {
+      flame(c, o.dx + x * size, o.dy + y * size, k * size, time + x);
+    }
+  }
+  if (shield > 0) {
+    final r = Rect.fromCenter(center: o, width: size * 2.5, height: size * 2.6);
+    c.drawOval(r, fill(const Color(0x3355C8FF)));
+    c.drawOval(r, line(Color.fromRGBO(160, 230, 255, 0.75 + sin(time * 4) * 0.2), size * (shield > 1 ? 0.09 : 0.045)));
+  }
+  final signs = <(Object, void Function(Canvas))>[
+    if (shield > 0) (ZotTrick.shield, (c) => trickSign(c, ZotTrick.shield)),
+    if (boost) (ZotTrick.boost, (c) => trickSign(c, ZotTrick.boost)),
+    if (burn > 0) (ZotTrick.burn, (c) => trickSign(c, ZotTrick.burn)),
+    if (nap) (ZotTrick.nap, (c) => trickSign(c, ZotTrick.nap)),
+  ];
+  for (final (i, (key, draw)) in signs.indexed) {
+    final p = o + Offset(-size * 1.45, size * (-0.7 + i * 0.6) + sin(time * 4 + i) * size * 0.04);
+    c.drawCircle(p, size * 0.27, fill(const Color(0xDDFFFFFF)));
+    z.sign(c, ('trick', key), p, size * 0.21, draw);
+  }
+}
+
+/// Little lights: how often it still works.
+void _energy(Canvas c, Rect r, int full, int all) {
+  for (var i = 0; i < all; i++) {
+    final o = Offset(r.center.dx + r.width * (i - (all - 1) / 2) * 0.24, r.bottom - r.width * 0.13);
+    if (i < full) glow(c, o, r.width * 0.14, r.width * 0.14, const Color(0xCCFFF3A0));
+    ball(c, o.dx, o.dy, r.width * 0.075, r.width * 0.075, i < full ? const Color(0xFFFFE25E) : const Color(0xFF6A7284), edge: r.width * 0.016);
+  }
+}
+
+void _count(Canvas c, Offset o, double r, int n) {
+  c.drawCircle(o, r, fill(Colors.white));
+  c.drawCircle(o, r, line(const Color(0xFF4F8A3A), r * 0.14));
+  final t = TextPainter(text: TextSpan(text: '$n', style: TextStyle(color: kInk, fontSize: r * 1.3, fontWeight: FontWeight.w900, fontFamily: 'Roboto')), textDirection: TextDirection.ltr)..layout();
+  t.paint(c, o - Offset(t.width / 2, t.height / 2));
 }
 
 void _healthBar(Canvas c, Offset o, double s, ZotElement e, double health, int level, double wide) {

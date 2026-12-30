@@ -48,6 +48,13 @@ void main() {
   });
 
   final pictures = <String, (Size, double, void Function(Canvas))>{
+    'neu': (const Size(1800, 1720), 1, (c) {
+      _sheet(c, const Size(1800, 1720));
+      for (final k in ZotKind.values.skip(12)) {
+        final i = k.index - 12, n = i ~/ 2;
+        drawZot(c, k, Offset(180.0 + n % 5 * 360, (k.grown ? 800 : 370) + (n ~/ 5) * 860), k.grown ? 128 : 112);
+      }
+    }),
     'figuren': (const Size(2040, 860), 1, (c) {
       _sheet(c, const Size(2040, 860));
       for (final k in ZotKind.values) {

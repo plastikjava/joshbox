@@ -10,6 +10,7 @@ import '../rendering/zot_battle_art.dart';
 import '../rendering/zot_brush.dart';
 import '../rendering/zot_ground.dart';
 import '../rendering/zot_hand.dart';
+import '../rendering/zot_symbols.dart';
 import 'zot_ui.dart';
 
 /// Feeding, growing up and choosing the team, all on one picture.
@@ -61,6 +62,7 @@ class ZotCareScreenState extends ZotState<ZotCareScreen> {
     hatch = 0;
     _holding = false;
     if (!mon.grow()) return;
+    _save.discover('zot:${mon.kind.id}');
     _grown = _happy = clock.value;
     _save.hints.add('grow');
     app.saveZottel();
@@ -86,6 +88,32 @@ class ZotCareScreenState extends ZotState<ZotCareScreen> {
     } else {
       sound.playTap();
     }
+  }
+
+  void _apple() {
+    _idle = 0;
+    if (!_save.useApple(mon)) {
+      sound.playInvalid();
+      return;
+    }
+    _happy = clock.value;
+    sound.playPowerUp();
+    voice(mon.kind);
+    app.saveZottel();
+    setState(() {});
+  }
+
+  void _wear(ZotCharm k) {
+    _idle = 0;
+    if (!_save.charms.contains(k)) {
+      sound.playInvalid();
+      return;
+    }
+    _save.wear(k, mon);
+    _happy = clock.value;
+    sound.playSwap();
+    app.saveZottel();
+    setState(() {});
   }
 
   void _select(ZotKind k) {
@@ -157,7 +185,18 @@ class ZotCareScreenState extends ZotState<ZotCareScreen> {
     for (var i = 0; i < ZotGrowth.maxStars; i++) {
       solid(c, starPath(ring + Offset((i - 2) * 38 * s, 128 * s), 18 * s), i < m.stars ? const Color(0xFFFFD23E) : const Color(0x99574F78), edge: 2.5 * s);
     }
-    elementSign(c, m.kind.element, ring + Offset(0, -128 * s), 34 * s);
+    elementSign(c, m.kind.element, ring + Offset(-42 * s, -128 * s), 34 * s);
+    z.sign(c, ('trick', m.kind.trick), ring + Offset(42 * s, -128 * s), 32 * s, (c) => trickSign(c, m.kind.trick), alpha: m.knowsTrick ? 1 : 0.35);
+    // How fit it is
+    final bar_ = Rect.fromCenter(center: foot - Offset(0, big * 2.45), width: 230 * s, height: 24 * s), round = Radius.circular(12 * s);
+    c.drawRRect(RRect.fromRectAndRadius(bar_.inflate(5 * s), round * 1.4), fill(const Color(0xDD2B2348)));
+    if (m.health > 0) c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(bar_.left, bar_.top, max(bar_.height, bar_.width * m.health), bar_.height), round), fill(healthColor(m.health)));
+    heart(c, bar_.centerLeft, 22 * s);
+    if (m.charm case final charm?) {
+      final o = foot + Offset(-168 * s, -52 * s);
+      c.drawCircle(o, 42 * s, fill(const Color(0xDDFFFFFF)));
+      z.sign(c, charm, o, 30 * s, (c) => charmSign(c, charm));
+    }
 
     for (final t in _flying) {
       final f = (time - t) / _fly, from = _basket(size).center;
@@ -172,7 +211,7 @@ class ZotCareScreenState extends ZotState<ZotCareScreen> {
 
   Rect _basket(Size size) {
     final s = size.height / 800;
-    return Rect.fromCenter(center: Offset(size.width - 175 * s, 330 * s), width: 230 * s, height: 230 * s);
+    return Rect.fromCenter(center: Offset(size.width - 165 * s, 180 * s), width: 210 * s, height: 210 * s);
   }
 
   Widget _face(ZotKind small, double d) {
@@ -188,6 +227,21 @@ class ZotCareScreenState extends ZotState<ZotCareScreen> {
         levelStar(c, o + Offset(-d * 0.32, d * 0.34), d * 0.15, m.level);
       }),
     );
+  }
+
+  void _charm(Canvas c, Size d, ZotCharm k) {
+    final o = Offset(d.width / 2, d.width / 2), r = d.width * 0.46, have = _save.charms.contains(k);
+    final owner = _save.mons.values.where((m) => m.charm == k).firstOrNull, mine = identical(owner, mon);
+    if (mine) glow(c, o, r * 1.4, r * 1.4, const Color(0xFFFFF3A0));
+    c.drawCircle(o, r, fill(have ? const Color(0xEEFFFBE8) : const Color(0x66FFFFFF)));
+    c.drawCircle(o, r, line(mine ? const Color(0xFFFFB82E) : Colors.white, r * (mine ? 0.14 : 0.08)));
+    if (!have) {
+      final t = numberText('?', r, const Color(0x99574F78));
+      t.paint(c, o - Offset(t.width / 2, t.height / 2));
+      return;
+    }
+    sprites.sign(c, k, o, r * 0.68, (c) => charmSign(c, k));
+    if (owner != null) sprites.face(c, owner.kind, Offset(d.width / 2, d.width * 1.12), d.width * 0.23, time: 0.5);
   }
 
   void _egg(Canvas c, Offset o, double r) {
@@ -243,6 +297,27 @@ class ZotCareScreenState extends ZotState<ZotCareScreen> {
                 sign: (c) => berry(c, const Offset(0, 0.08), 0.62), onTap: _feed,
               ),
             ),
+          ),
+          Positioned(
+            left: size.width * 0.44 - 384 * s, top: 484 * s,
+            child: ZotButton(
+              key: const ValueKey('apple'), size: 108 * s, color: _save.apples > 0 && mon.health < 1 ? const Color(0xFF8FD46A) : const Color(0xFF9AA0AE), label: 'Apfel geben', count: _save.apples,
+              glowing: _save.apples > 0 && mon.health < 0.4, sign: healSign, onTap: _apple,
+            ),
+          ),
+          // Lucky charms: a touch puts one on or takes it off
+          Positioned(
+            right: 24 * s, top: 318 * s, width: 288 * s, height: 266 * s,
+            child: Wrap(spacing: 6 * s, runSpacing: 6 * s, children: [
+              for (final k in ZotCharm.values)
+                GestureDetector(
+                  key: ValueKey(k), behavior: HitTestBehavior.opaque, onTap: () => _wear(k),
+                  child: Semantics(
+                    button: true, label: _save.charms.contains(k) ? '${k.label}: ${k.text}' : 'Noch nicht gefunden',
+                    child: CustomPaint(size: Size(92 * s, 128 * s), painter: ZotPainter(clock, (c, d) => _charm(c, d, k))),
+                  ),
+                ),
+            ]),
           ),
           Positioned(left: 24 * s, top: 20 * s, child: ZotButton(key: const ValueKey('back'), size: 104 * s, color: const Color(0xFF7A8AA8), label: 'Zurück', sign: backSign, onTap: () {
             sound.playTap();

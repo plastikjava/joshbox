@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../../core/app_state.dart';
 import '../../../core/sound_service.dart';
+import '../logic/zot_battle.dart';
 import '../models/zot_species.dart';
 import '../rendering/zot_brush.dart';
 import '../rendering/zot_hand.dart';
@@ -81,6 +82,7 @@ class _ZotHelpScreenState extends ZotState<ZotHelpScreen> {
           z.zot(c, ZotKind.loewi, foot + Offset(on ? sin(((k - 0.3) / 0.4).clamp(0, 1) * pi) * 50 * s : 0, 0), 58 * s, time: time, attack: on ? ((k - 0.3) / 0.4).clamp(0, 1) : 0);
           z.zot(c, ZotKind.erbsi, other, 58 * s, time: time, faceLeft: true, mood: hit ? ZotMood.hurt : (k >= 0.85 ? ZotMood.tired : ZotMood.normal));
           at(c, row.center.dx, row.top + 52 * s, () => pawSign(c), sx: 38 * s);
+          at(c, row.center.dx + 42 * s, row.top + 26 * s, () => thumbSign(c, ZotRating.great), sx: 17 * s);
           if (on && k < 0.35) drawHand(c, Offset(row.center.dx, row.top + 56 * s), 60 * s, (k / 0.2).clamp(0, 1));
         default:
           final body = other - Offset(0, 62 * s), fly = ((k - 0.25) / 0.25).clamp(0.0, 1.0);

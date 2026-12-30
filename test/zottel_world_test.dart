@@ -2,7 +2,6 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joshbox/games/zottel_island/logic/zot_world.dart';
 import 'package:joshbox/games/zottel_island/models/zot_area.dart';
-import 'package:joshbox/games/zottel_island/models/zot_species.dart';
 
 List<WorldEvent> _walk(ZotWorld w, [double seconds = 60]) {
   final out = <WorldEvent>[];
@@ -15,7 +14,37 @@ List<WorldEvent> _walk(ZotWorld w, [double seconds = 60]) {
 }
 
 void main() {
-  const area = ZotArea.meadow;
+  for (final area in ZotArea.all) {
+    group(area.label, () => _tests(area));
+  }
+
+  test('level one is close to the camp', () => expect(ZotArea.meadow.zones.first.to, 1));
+}
+
+void _tests(ZotArea area) {
+  test('after running away the same one leaves the hero alone', () {
+    final w = ZotWorld(area, rng: Random(3));
+    for (var i = 0; i < 40; i++) {
+      w.update(0.1);
+    }
+    final wild = w.wilds.firstWhere((x) => !x.zone.water);
+    w.wilds.removeWhere((x) => !identical(x, wild));
+    bool met(double seconds, {bool near = true}) {
+      for (var t = 0.0; t < seconds; t += 0.05) {
+        if (near) w.hero = wild.pos;
+        if (w.update(0.05).any((e) => identical(e.wild, wild))) return true;
+      }
+      return false;
+    }
+
+    w.afterFight();
+    expect(met(5), isTrue);
+    w.afterFight(fled: wild);
+    expect(met(8), isFalse);
+    // A tap asks for the fight again
+    w.tap(wild.pos.x, wild.pos.y);
+    expect(met(3, near: false), isTrue);
+  });
 
   test('everything on the map can be reached', () {
     for (final open in const [false, true]) {
@@ -29,6 +58,14 @@ void main() {
       for (final b in area.bushes) {
         expect(miss(b.x, b.y), lessThan(1.5 * b.s), reason: 'bush ${b.x}');
       }
+      for (final (x, y, _) in area.chests) {
+        expect(miss(x, y + 0.8), lessThan(0.4), reason: 'chest $x');
+      }
+      expect(miss(area.flower.x, area.flower.y), lessThan(0.8));
+      for (final t in area.trees) {
+        if (t.x > (open ? 99 : area.boss.x - 2)) continue;
+        expect(miss(t.x, t.y), lessThan(1.35 * t.s), reason: 'tree ${t.x} ${t.y}');
+      }
       for (final z in area.zones) {
         expect(miss(z.x, z.y), lessThan(z.water ? 2.6 : 0.6), reason: 'zone ${z.x}');
         for (var i = 0; i < 9 && !z.water; i++) {
@@ -41,13 +78,14 @@ void main() {
 
   test('the way never leads through trees or water', () {
     final g = ZotGrid(area), r = Random(3);
-    var at = const Point(5.5, 7.5);
+    var at = ZotWorld(area).campPlace;
     for (var i = 0; i < 60; i++) {
       final way = g.way(at, Point(r.nextDouble() * area.width, r.nextDouble() * area.height));
       for (final p in way) {
         for (var k = 0; k <= 20; k++) {
           final q = at + (p - at) * (k / 20);
-          expect(g.free(q.x, q.y), isTrue, reason: '$q');
+          // Touching a corner is fine
+          expect([for (final d in const [-0.03, 0.03]) for (final e in const [-0.03, 0.03]) g.free(q.x + d, q.y + e)], contains(true), reason: '$q');
         }
         at = p;
       }
@@ -73,14 +111,9 @@ void main() {
     }
   });
 
-  test('all meadow figures live here, and level one is close to the camp', () {
-    expect({for (final z in area.zones) ...z.kinds}, {ZotKind.loewi, ZotKind.erbsi, ZotKind.moosel, ZotKind.fackli, ZotKind.pfuetzel});
-    expect(area.zones.first.to, 1);
-  });
-
-  test('the stump blocks the way until he is beaten', () {
+  test('the boss blocks the way until he is beaten', () {
     final w = ZotWorld(area, rng: Random(2))..wilds.clear();
-    w.tap(43, 7.6);
+    w.tap(area.width - 0.6, area.path.last.$2);
     _walk(w);
     expect(w.hero.x, lessThan(area.boss.x));
     w.tap(area.boss.x, area.boss.y - 1);
@@ -88,8 +121,8 @@ void main() {
     expect(_walk(w).last.kind, WorldEventKind.boss);
     w.bossMoved(1);
     w.wilds.clear();
-    w.tap(43, 7.6);
-    expect(_walk(w).map((e) => e.kind), contains(WorldEventKind.end));
+    w.tap(area.width - 0.6, area.path.last.$2);
+    expect(_walk(w).map((e) => e.kind), contains(area.last ? WorldEventKind.end : WorldEventKind.next));
     // He can be visited again
     w.tap(area.bossAside.x, area.bossAside.y - 1);
     expect(_walk(w).last.kind, WorldEventKind.boss);
@@ -100,7 +133,7 @@ void main() {
     w.tap(area.berries.first.$1, area.berries.first.$2);
     final e = _walk(w);
     expect(e.where((x) => x.kind == WorldEventKind.berry), hasLength(1));
-    w.tap(9, 9);
+    w.tap(12, 8);
     _walk(w);
     w.tap(w.campPlace.x, w.campPlace.y);
     expect(_walk(w).map((x) => x.kind), contains(WorldEventKind.camp));

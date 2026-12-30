@@ -1,17 +1,20 @@
 import '../logic/zot_growth.dart';
+import 'zot_book.dart';
 import 'zot_species.dart';
 
 /// A figure that lives with the player. There is one of every species.
 class ZotMon {
   ZotKind kind;
   int level, xp, stars;
+  ZotCharm? charm;
 
   /// Share of its health from 0 to 1. Everybody is fit after an app start.
   double health = 1;
   ZotMon(this.kind, {this.level = 1, this.xp = 0, this.stars = 0});
 
-  int get maxHp => ZotGrowth.hp(kind, level, stars);
-  double get attack => ZotGrowth.attack(kind, level, stars);
+  int get maxHp => (ZotGrowth.hp(kind, level, stars) * (charm == ZotCharm.heart ? 1.2 : 1)).round();
+  double get attack => ZotGrowth.attack(kind, level, stars) * (charm == ZotCharm.claw ? 1.15 : 1);
+  bool get knowsTrick => level >= ZotTrick.level;
   bool get tired => health <= 0;
   bool get canGrow => !kind.grown && level >= ZotGrowth.evolveLevel;
   double get progress => level >= ZotGrowth.maxLevel ? 1 : xp / ZotGrowth.xpFor(level);
@@ -42,19 +45,67 @@ class ZotSave {
   final Map<ZotKind, ZotMon> mons = {}; // by the small kind
   final List<ZotKind> team = []; // small kinds, up to three, the first one leads
   int berries = 0;
-  int stumpWins = 0; // victories over Brummstumpf, up to 3 count as stars
+  int apples = 0;
+  final Map<ZotBoss, int> bossWins = {}; // up to 3 count as stars
+  int area = 0; // where the hero is
+
+  /// Everything met so far, for the book: 'zot:', 'trick:', 'thing:', 'charm:', 'boss:', 'area:'.
+  final Set<String> known = {};
+  final Set<String> fresh = {}; // of these not looked at yet
+  final Set<ZotCharm> charms = {};
+  final Map<String, int> counts = {}; // for the tasks
+  final Set<String> rewarded = {}; // tasks whose present was taken
   final Set<String> hints = {}; // hints that worked and need no hand any more
   Map<String, dynamic> _unknownMons = {};
 
   static const int teamSize = 3;
+
+  int winsOver(ZotBoss b) => bossWins[b] ?? 0;
+  int count(String what) => counts[what] ?? 0;
+  void add(String what, [int n = 1]) => counts[what] = count(what) + n;
+
+  /// A new page for the book. Returns false if it is known already.
+  bool discover(String id) {
+    assert(zotBook.values.any((l) => l.any((e) => e.id == id)), 'no page for $id');
+    if (!known.add(id)) return false;
+    fresh.add(id);
+    return true;
+  }
+
+  /// Heals with one apple, returns false if that makes no sense.
+  bool useApple(ZotMon m) {
+    if (apples <= 0 || m.health >= 1) return false;
+    apples--;
+    m.health = (m.health + ZotGrowth.apple).clamp(0, 1);
+    add('apple');
+    return true;
+  }
+
+  /// Who needs an apple most, team first.
+  ZotMon? get weakest {
+    final list = teamMons.where((m) => m.health < 1).toList()..sort((a, b) => a.health.compareTo(b.health));
+    return list.firstOrNull;
+  }
+
+  void wear(ZotCharm c, ZotMon m) {
+    if (!charms.contains(c)) return;
+    if (m.charm == c) {
+      m.charm = null;
+      return;
+    }
+    for (final o in mons.values) {
+      if (o.charm == c) o.charm = null;
+    }
+    m.charm = c;
+  }
 
   bool get started => mons.isNotEmpty;
   ZotMon? get lead => team.isEmpty ? null : mons[team.first];
   List<ZotMon> get teamMons => [for (final k in team) mons[k]!];
   bool get anyTired => mons.values.any((m) => m.health < 1);
   bool get anyCanGrow => mons.values.any((m) => m.canGrow);
-  int get stars => mons.length + mons.values.where((m) => m.kind.grown).length + stumpWins.clamp(0, 3);
-  static int get maxStars => ZotKind.values.length + 3;
+  int get stars => mons.length + mons.values.where((m) => m.kind.grown).length + ZotBoss.values.fold(0, (a, b) => a + winsOver(b).clamp(0, 3));
+  static int get maxStars => ZotKind.values.length + ZotBoss.values.length * 3;
 
   void heal() {
     for (final m in mons.values) {
@@ -65,6 +116,7 @@ class ZotSave {
   /// A new friend, or a star for the one that is already here.
   /// Full stars give berries instead.
   CatchGift welcome(ZotKind kind, int level) {
+    discover('zot:${kind.id}');
     final old = mons[kind.small];
     if (old == null) {
       mons[kind.small] = ZotMon(kind, level: level);
@@ -99,17 +151,30 @@ class ZotSave {
     team.clear();
     hints.clear();
     _unknownMons = {};
-    berries = stumpWins = 0;
+    bossWins.clear();
+    known.clear();
+    fresh.clear();
+    charms.clear();
+    counts.clear();
+    rewarded.clear();
+    berries = apples = area = 0;
   }
 
   Map<String, dynamic> toJson() => {
         'mons': {
           ..._unknownMons,
-          for (final MapEntry(:key, value: m) in mons.entries) key.id: {'kind': m.kind.id, 'level': m.level, 'xp': m.xp, 'stars': m.stars},
+          for (final MapEntry(:key, value: m) in mons.entries) key.id: {'kind': m.kind.id, 'level': m.level, 'xp': m.xp, 'stars': m.stars, if (m.charm != null) 'charm': m.charm!.name},
         },
         'team': [for (final k in team) k.id],
         'berries': berries,
-        'stump': stumpWins,
+        'apples': apples,
+        'area': area,
+        for (final b in ZotBoss.values) b.name: winsOver(b),
+        'known': known.toList(),
+        'fresh': fresh.toList(),
+        'charms': [for (final c in charms) c.name],
+        'counts': counts,
+        'rewarded': rewarded.toList(),
         'hints': hints.toList(),
       };
 
@@ -143,7 +208,37 @@ class ZotSave {
     }
     if (team.isEmpty) team.addAll(mons.keys.take(teamSize));
     berries = number(json['berries'], 0, 9999);
-    stumpWins = number(json['stump'], 0, 999);
+    apples = number(json['apples'], 0, ZotGrowth.maxApples);
+    for (final b in ZotBoss.values) {
+      final n = number(json[b.name], 0, 999);
+      if (n > 0) bossWins[b] = n;
+    }
+    // Only as far as the bosses let through
+    area = number(json['area'], 0, ZotBoss.values.length - 1);
+    while (area > 0 && winsOver(ZotBoss.values[area - 1]) == 0) {
+      area--;
+    }
+    void strings(Object? from, Set<String> to) {
+      if (from is List<dynamic>) to.addAll(from.whereType<String>());
+    }
+
+    strings(json['known'], known);
+    strings(json['fresh'], fresh);
+    strings(json['rewarded'], rewarded);
+    if (json['charms'] case final List<dynamic> l) charms.addAll(l.map(ZotCharm.fromId).whereType<ZotCharm>());
+    if (json['counts'] case final Map<String, dynamic> m) {
+      for (final e in m.entries) {
+        counts[e.key] = number(e.value, 0, 999999);
+      }
+    }
+    final worn = <ZotCharm>{};
+    for (final MapEntry(:key, value: m) in mons.entries) {
+      final c = list is Map<String, dynamic> ? ZotCharm.fromId((list[key.id] as Map<String, dynamic>)['charm']) : null;
+      if (c != null && charms.contains(c) && worn.add(c)) m.charm = c;
+      // Saves from before the book
+      known.add('zot:${m.kind.id}');
+      if (m.kind.grown) known.add('zot:${m.kind.small.id}');
+    }
     if (json['hints'] case final List<dynamic> h) hints.addAll(h.whereType<String>());
   }
 }

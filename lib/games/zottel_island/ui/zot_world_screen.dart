@@ -6,16 +6,19 @@ import '../logic/zot_battle.dart';
 import '../logic/zot_world.dart';
 import '../models/zot_area.dart';
 import '../models/zot_save.dart';
+import '../logic/zot_growth.dart';
 import '../models/zot_species.dart';
 import '../rendering/zot_battle_art.dart';
 import '../rendering/zot_brush.dart';
 import '../rendering/zot_ground.dart';
 import '../rendering/zot_hand.dart';
+import '../rendering/zot_symbols.dart';
 import '../rendering/zot_world_art.dart';
-import 'zot_album_screen.dart';
 import 'zot_battle_screen.dart';
+import 'zot_book_screen.dart';
 import 'zot_care_screen.dart';
 import 'zot_help_screen.dart';
+import 'zot_map_screen.dart';
 import 'zot_ui.dart';
 
 /// The island: walk around, meet figures, visit the campfire.
@@ -35,8 +38,49 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
   SoundService get sound => widget.sound;
   ZotSave get _save => app.zottel;
 
-  late final ZotWorld world = ZotWorld(ZotArea.meadow, bossWins: _save.stumpWins);
-  late final ZotWorldArt art = ZotWorldArt(world, _save);
+  late ZotWorld world;
+  late ZotWorldArt art;
+  double _cameAt = -9; // when this area was entered
+
+  @override
+  void initState() {
+    super.initState();
+    _enter(_save.area);
+  }
+
+  void _enter(int i, {bool fromRight = false}) {
+    final a = ZotArea.all[i];
+    _save.area = i;
+    world = ZotWorld(a, bossWins: _save.winsOver(a.guard), opened: _save.charms, fromRight: fromRight);
+    art = ZotWorldArt(world, _save);
+    _ground?.dispose();
+    _ground = null;
+    _camera = null;
+    _idle = 0;
+    _cameAt = clock.value;
+    if (_save.started) _save.discover('area:${a.theme.name}');
+  }
+
+  void _travel(int i, {bool fromRight = false}) {
+    if (!zotAreaOpen(app, i)) return;
+    setState(() => _enter(i, fromRight: fromRight));
+    app.saveZottel();
+    sound.playSpecial();
+  }
+
+  /// The one who needs it most eats an apple.
+  void _apple() {
+    final m = _save.weakest;
+    if (m == null || !_save.useApple(m)) {
+      sound.playInvalid();
+      return;
+    }
+    art.fx.add(WorldFx(Offset(world.hero.x, world.hero.y), clock.value, hearts: true));
+    sound.playPowerUp();
+    voice(m.kind);
+    app.saveZottel();
+    setState(() {});
+  }
   ZotGroundTiles? _ground;
   double _groundScale = 0;
   Offset? _camera;
@@ -68,11 +112,13 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
     if (_chosen case final k? when clock.value - _chosenAt > 1.3) {
       _chosen = null;
       _save.welcome(k, 1);
+      _save.discover('area:meadow');
       app.saveZottel();
       sound.playWin();
     }
     if (!_save.started || _leaving) return;
     _idle = world.walking ? 0 : _idle + dt;
+    world.wantsApples = _save.apples < ZotGrowth.maxApples;
     final events = world.update(dt);
     final aim = Offset(world.hero.x + (world.walking ? (world.left ? -1 : 1) : 0), world.hero.y - 0.7);
     _camera = Offset.lerp(_camera ?? aim, aim, min(1, dt * 3.5));
@@ -81,10 +127,44 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
       switch (e.kind) {
         case WorldEventKind.berry:
           _save.berries += e.berries;
+          _save.discover('thing:berry');
           art.fx.add(WorldFx(Offset(e.at!.x, e.at!.y), clock.value, berries: e.berries));
           sound.playPop(min(6, e.berries + 1));
           app.saveZottel();
+        case WorldEventKind.apple:
+          _save.apples++;
+          _save.discover('thing:apple');
+          art.fx.add(WorldFx(Offset(e.at!.x, e.at!.y), clock.value, apple: true));
+          sound.playPop(4);
+          app.saveZottel();
+        case WorldEventKind.flower:
+          if (_save.anyTired) {
+            world.flowerIn = ZotWorld.flowerTime;
+            _save.heal();
+            _save.discover('thing:flower');
+            art.fx.add(WorldFx(Offset(e.at!.x, e.at!.y), clock.value, hearts: true));
+            sound.playPowerUp();
+            app.saveZottel();
+          }
+        case WorldEventKind.chest:
+          final charm = e.charm!;
+          _save.charms.add(charm);
+          _save.discover('thing:chest');
+          _save.discover('charm:${charm.name}');
+          // The first one without a charm wears it right away
+          final free = _save.teamMons.where((m) => m.charm == null).firstOrNull;
+          if (free != null) _save.wear(charm, free);
+          art.fx.add(WorldFx(Offset(e.at!.x, e.at!.y), clock.value, charm: charm));
+          sound.playWin();
+          app.saveZottel();
+        case WorldEventKind.next:
+          _travel(world.area.index + 1);
+          return;
+        case WorldEventKind.back:
+          _travel(world.area.index - 1, fromRight: true);
+          return;
         case WorldEventKind.camp:
+          _save.discover('thing:camp');
           if (_save.anyTired) {
             _save.heal();
             art.fx.add(WorldFx(Offset(world.area.camp.x, world.area.camp.y), clock.value, hearts: true));
@@ -94,7 +174,8 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
         case WorldEventKind.wild:
           _fight(e.wild!.kind, e.wild!.level, wild: e.wild);
         case WorldEventKind.boss:
-          _fight(ZotKind.moosbart, ZotArea.bossLevel(_save.stumpWins));
+          final g = world.area.guard;
+          _fight(g.body, g.level(_save.winsOver(g)), boss: g);
         case WorldEventKind.end:
           art.barrierHit = clock.value;
           sound.playMetal();
@@ -110,7 +191,13 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
     final wait = _save.hints.contains('walk') ? 7.0 : 0.8;
     if (_idle < wait) return;
     if (_save.mons.values.every((m) => m.health < 0.4)) {
-      art.hand = Offset(world.campPlace.x, world.campPlace.y);
+      final f = Point(world.area.flower.x, world.area.flower.y), camp = world.campPlace;
+      _show(world.flowerIn == 0 && f.distanceTo(world.hero) < camp.distanceTo(world.hero) ? f : camp);
+      return;
+    }
+    // The way is free, but nobody went on yet
+    if (world.bossWins > 0 && !world.area.last && !_save.known.contains('area:${ZotArea.all[world.area.index + 1].theme.name}')) {
+      _show(Point(world.area.width - 0.6, world.area.path.last.$2 + 0.2));
       return;
     }
     if (!_save.hints.contains('walk')) {
@@ -119,13 +206,17 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
     }
     final near = world.wilds.where((w) => !art.tooStrong(w.level)).toList()..sort((a, b) => a.pos.distanceTo(world.hero).compareTo(b.pos.distanceTo(world.hero)));
     if (near.isEmpty) return;
-    final to = near.first.pos, d = to - world.hero, far = d.magnitude;
+    _show(near.first.pos);
+  }
+
+  void _show(Point<double> to) {
+    final d = to - world.hero, far = d.magnitude;
     // Always on the screen, also if the figure is still further away
     final p = far < 4 ? Offset(to.x, to.y - 0.5) : Offset(world.hero.x + d.x / far * 3.2, world.hero.y + d.y / far * 3.2);
     art.hand = p;
   }
 
-  Future<void> _fight(ZotKind kind, int level, {WildZot? wild}) async {
+  Future<void> _fight(ZotKind kind, int level, {WildZot? wild, ZotBoss? boss}) async {
     if (_leaving) return;
     // Those who sleep stay out; with nobody left it goes home first
     if (_save.teamMons.every((m) => m.tired)) {
@@ -135,14 +226,15 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
     }
     _leaving = true;
     sound.playSpecial();
-    final battle = ZotBattle(team: _save.teamMons, wild: kind, wildLevel: level, boss: wild == null);
-    final phase = await Navigator.of(context).push(zotRoute<BattlePhase>(ZotBattleScreen(appState: app, sound: sound, battle: battle)));
+    final battle = ZotBattle(team: _save.teamMons, wild: kind, wildLevel: level, boss: boss, apples: _save.apples, mercy: boss == null ? 0 : _save.count('lost:${boss.name}'));
+    final phase = await Navigator.of(context).push(zotRoute<BattlePhase>(ZotBattleScreen(appState: app, sound: sound, battle: battle, theme: world.area.theme)));
     if (!mounted) return;
     _leaving = false;
     _idle = 0;
-    world.afterFight(gone: phase == BattlePhase.won || phase == BattlePhase.caught ? wild : null, lost: phase == BattlePhase.lost);
+    world.afterFight(gone: phase == BattlePhase.won || phase == BattlePhase.caught ? wild : null, fled: wild, lost: phase == BattlePhase.lost);
     if (phase == BattlePhase.lost) _camera = null;
-    if (world.bossWins != _save.stumpWins) world.bossMoved(_save.stumpWins);
+    final wins = _save.winsOver(world.area.guard);
+    if (world.bossWins != wins) world.bossMoved(wins);
     setState(() {});
   }
 
@@ -155,6 +247,17 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
     _leaving = false;
     _idle = 0;
     setState(() {});
+  }
+
+  Future<void> _map() async {
+    if (_leaving) return;
+    sound.playTap();
+    _leaving = true;
+    final to = await Navigator.of(context).push(zotRoute<int>(ZotMapScreen(appState: app, sound: sound)));
+    if (!mounted) return;
+    _leaving = false;
+    if (to != null && to != world.area.index) _travel(to);
+    setState(() => _idle = 0);
   }
 
   void _tap(Offset p, Size size) {
@@ -185,7 +288,7 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
   Offset _starter(int i, Size size) => Offset(size.width / 2 + (i - 1) * min(400 * size.height / 800, size.width * 0.3), size.height * 0.72);
 
   void _paint(Canvas c, Size size) {
-    final k = size.height / viewHeight, z = spritesFor(k), px = k * MediaQuery.devicePixelRatioOf(context);
+    final k = size.height / viewHeight, z = spritesFor(k, world.area.theme), px = k * MediaQuery.devicePixelRatioOf(context);
     if (_ground == null || (px - _groundScale).abs() > 1) {
       _groundScale = px;
       _ground?.dispose();
@@ -198,7 +301,17 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
     c.translate(-v.left, -v.top);
     art.paint(c, v, clock.value, z, _ground!);
     c.restore();
-    if (!_save.started) _paintStart(c, size);
+    if (!_save.started) return _paintStart(c, size);
+    final since = clock.value - _cameAt;
+    if (since < 0.6) c.drawRect(Offset.zero & size, fill(Colors.white.withValues(alpha: 1 - since / 0.6)));
+    if (since < 3 && _save.area > 0 || (since < 3 && _save.known.contains('area:beach'))) {
+      // Name of the area with its picture
+      final s = size.height / 800, a = min(1.0, min(since * 3, (3 - since) * 2)), t = numberText(world.area.label, 46 * s, Colors.white);
+      final box = Rect.fromCenter(center: Offset(size.width / 2, (70 - (1 - a) * 160) * s), width: t.width + 170 * s, height: 92 * s);
+      c.drawRRect(RRect.fromRectAndRadius(box, Radius.circular(46 * s)), fill(const Color(0xDD2B2348)));
+      at(c, box.left + 52 * s, box.center.dy, () => areaSign(c, world.area.theme), sx: 38 * s);
+      t.paint(c, Offset(box.left + 116 * s, box.center.dy - t.height / 2));
+    }
   }
 
   /// Three friends wait, one may come along.
@@ -244,6 +357,8 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
           })),
           Positioned(right: 22 * s, top: 20 * s, child: ZotButton(key: const ValueKey('help'), size: b * 0.8, color: const Color(0xFF5B8DEF), label: 'Hilfe', sign: helpSign, onTap: () => _open(ZotHelpScreen(appState: app, sound: sound)))),
           if (_save.started) ...[
+            if ([1, 2].any((i) => zotAreaOpen(app, i)))
+              Positioned(left: 44 * s + b, bottom: 22 * s, child: ZotButton(key: const ValueKey('map'), size: b, color: const Color(0xFF45BFC9), label: 'Karte', sign: mapSign, onTap: _map)),
             Positioned(
               right: 22 * s, bottom: 22 * s,
               child: Row(children: [
@@ -252,7 +367,7 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
                   sign: (c) => berry(c, const Offset(0, 0.08), 0.62), onTap: () => _open(ZotCareScreen(appState: app, sound: sound)),
                 ),
                 SizedBox(width: 20 * s),
-                ZotButton(key: const ValueKey('album'), size: b, color: const Color(0xFFF2A65A), label: 'Album', sign: bookSign, onTap: () => _open(ZotAlbumScreen(appState: app, sound: sound))),
+                ZotButton(key: const ValueKey('book_button'), size: b, color: const Color(0xFFF2A65A), label: 'Buch', sign: bookSign, glowing: ZotBookScreen.calls(_save), count: _save.fresh.isEmpty ? null : _save.fresh.length, onTap: () => _open(ZotBookScreen(appState: app, sound: sound))),
               ]),
             ),
             // The team; a touch leads to its care
@@ -271,6 +386,10 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
                       ),
                     ),
                   ),
+                ZotButton(
+                  key: const ValueKey('apple'), size: 96 * s, color: _save.apples > 0 && _save.weakest != null ? const Color(0xFF8FD46A) : const Color(0xFF9AA0AE), label: 'Apfel geben', count: _save.apples,
+                  glowing: _save.apples > 0 && (_save.weakest?.health ?? 1) < 0.4, sign: healSign, onTap: _apple,
+                ),
               ]),
             ),
           ],

@@ -51,7 +51,7 @@ void paintWorld(Canvas c, {double time = 0.5, Offset hero = const Offset(6.6, 6.
     (y: 6.9, draw: (c) => wild(ZotKind.pfuetzel, 11.4, 7.6)),
     (y: 5.0, draw: (c) => wild(ZotKind.moosel, 9.4, 4.0, l: true)),
     (y: 6.4, draw: (c) => z.zot(c, ZotKind.russel, const Offset(1.3, 6.5), 0.6, time: time, mood: ZotMood.tired)),
-    (y: 3.9, draw: (c) => z.brummstumpf(c, const Offset(13.2, 3.9), 1.25, time: time)),
+    (y: 3.9, draw: (c) => z.boss(c, ZotBoss.stump, const Offset(13.2, 3.9), 1.25, time: time)),
     if (goal != null)
       (y: -1, draw: (c) {
         c.drawOval(Rect.fromCenter(center: goal, width: 0.8, height: 0.4), line(Colors.white, 0.08));

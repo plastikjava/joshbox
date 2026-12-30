@@ -9,12 +9,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:joshbox/core/app_state.dart';
 import 'package:joshbox/core/sound_service.dart';
 import 'package:joshbox/games/zottel_island/logic/zot_battle.dart';
+import 'package:joshbox/games/zottel_island/models/zot_area.dart';
+import 'package:joshbox/games/zottel_island/models/zot_book.dart';
 import 'package:joshbox/games/zottel_island/models/zot_species.dart';
 import 'package:joshbox/games/zottel_island/rendering/zot_battle_art.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_battle_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_care_screen.dart';
-import 'package:joshbox/games/zottel_island/ui/zot_album_screen.dart';
+import 'package:joshbox/games/zottel_island/ui/zot_book_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_help_screen.dart';
+import 'package:joshbox/games/zottel_island/ui/zot_map_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_world_screen.dart';
 
 final _out = Platform.environment['ZOT_OUT'] ?? 'build/zottel';
@@ -103,7 +106,7 @@ void main() {
       await _shot(t, '${tag}_4_blase');
       await _run(t, 4);
       await _shot(t, '${tag}_5_gefangen');
-      final boss = ZotBattle(team: s.zottel.teamMons, wild: ZotKind.moosbart, wildLevel: 10, boss: true)..yawning = true;
+      final boss = ZotBattle(team: s.zottel.teamMons, wild: ZotKind.moosbart, wildLevel: 10, boss: ZotBoss.stump)..yawning = true;
       await _put(t, size, ZotBattleScreen(key: UniqueKey(), appState: s, sound: sound, battle: boss));
       await _run(t, 1.4);
       await _shot(t, '${tag}_6_boss');
@@ -112,7 +115,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey(BattleButton.element)));
       await _run(t, 4.4);
       await _shot(t, '${tag}_6_sieg');
-      final lost = ZotBattle(team: s.zottel.teamMons, wild: ZotKind.moosbart, wildLevel: 30, boss: true);
+      final lost = ZotBattle(team: s.zottel.teamMons, wild: ZotKind.moosbart, wildLevel: 30, boss: ZotBoss.stump);
       for (final m in s.zottel.teamMons) {
         m.health = 0.01;
       }
@@ -131,16 +134,58 @@ void main() {
     });
     testWidgets('$tag rest', (t) async {
       final s = _state(), sound = SoundService(s);
-      s.zottel.stumpWins = 1;
+      s.zottel
+        ..bossWins[ZotBoss.stump] = 1
+        ..apples = 3
+        ..charms.addAll([ZotCharm.heart, ZotCharm.claw])
+        ..known.addAll([for (final t in ['rule:thumb', 'rule:wheel', 'trick:boost', 'trick:heal', 'thing:apple', 'thing:berry', 'charm:heart', 'area:meadow', 'boss:stump', 'seen:erbsi']) t]);
+      s.zottel.wear(ZotCharm.claw, s.zottel.mons[ZotKind.loewi]!);
       await _put(t, size, ZotCareScreen(key: UniqueKey(), appState: s, sound: sound, start: ZotKind.loewi));
       await _run(t, 1);
       await _shot(t, '${tag}_8_fuettern');
       await _put(t, size, ZotCareScreen(key: UniqueKey(), appState: s, sound: sound, start: ZotKind.moosel));
       await _run(t, 7);
       await _shot(t, '${tag}_8_wachsen');
-      await _put(t, size, ZotAlbumScreen(key: UniqueKey(), appState: s, sound: sound));
+      await _put(t, size, ZotBookScreen(key: UniqueKey(), appState: s, sound: sound));
+      for (final k in BookChapter.values) {
+        await t.tapAt(t.getCenter(find.byKey(ValueKey(k))));
+        await _run(t, 1);
+        await _shot(t, '${tag}_9_buch_${k.name}');
+      }
+      await _put(t, size, ZotMapScreen(key: UniqueKey(), appState: s, sound: sound));
       await _run(t, 1);
-      await _shot(t, '${tag}_9_album');
+      await _shot(t, '${tag}_9_karte');
+      s.zottel.bossWins[ZotBoss.kraken] = 1;
+      for (final area in [1, 2]) {
+        s.zottel.area = area;
+        await _put(t, size, ZotWorldScreen(key: UniqueKey(), appState: s, sound: sound));
+        await _run(t, 1);
+        final w = t.state<ZotWorldScreenState>(find.byType(ZotWorldScreen)).world;
+        for (final (i, x) in const [4.0, 21.0, 38.0].indexed) {
+          w
+            ..stop()
+            ..hero = Point(x, i == 1 ? 2.4 : 9.4)
+            ..buddy = Point(x - 1, 9.5)
+            ..afterFight();
+          await _run(t, 2.6);
+          await _shot(t, '${tag}_a${area}_$i');
+        }
+        final boss = ZotBoss.values[area];
+        final b = ZotBattle(team: s.zottel.teamMons, wild: boss.body, wildLevel: boss.level(0), boss: boss, apples: 2, rng: Random(1))
+          ..shell = true
+          ..heat = area == 2 ? 3 : 0;
+        for (final m in s.zottel.teamMons) {
+          m.health = 0.6;
+        }
+        await _put(t, size, ZotBattleScreen(key: UniqueKey(), appState: s, sound: sound, battle: b, theme: ZotArea.all[area].theme));
+        await _run(t, 1.4);
+        await _shot(t, '${tag}_b${area}_boss');
+        await t.tap(find.byKey(const ValueKey(BattleButton.trick)));
+        await _run(t, 0.5);
+        await _shot(t, '${tag}_b${area}_trick');
+        await _run(t, 5);
+        await _shot(t, '${tag}_b${area}_nachher');
+      }
       await _put(t, size, ZotHelpScreen(key: UniqueKey(), appState: s, sound: sound));
       await _run(t, 1);
       await _shot(t, '${tag}_9_hilfe');

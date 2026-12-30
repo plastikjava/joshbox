@@ -3,8 +3,11 @@ import '../models/zot_species.dart';
 /// How strong a figure is. Nothing here ever gets smaller with a higher
 /// level, a star or by growing up.
 abstract final class ZotGrowth {
-  static const int maxLevel = 30, maxStars = 5, evolveLevel = 10;
-  static const int berryXp = 9;
+  static const int maxLevel = 50, maxStars = 5, evolveLevel = 10;
+
+  static int berryXp(int level) => 9 + level ~/ 3;
+  static const double apple = 0.6; // share of the health
+  static const int maxApples = 9;
 
   static double _boost(int stars, bool grown) => (1 + 0.05 * stars) * (grown ? 1.18 : 1);
 
@@ -12,7 +15,7 @@ abstract final class ZotGrowth {
   static double attack(ZotKind k, int level, [int stars = 0]) => (6.2 + 1.15 * level) * _boost(stars, k.grown);
 
   /// Experience from this level to the next.
-  static int xpFor(int level) => 10 + 6 * level;
+  static int xpFor(int level) => 10 + 6 * level + (level > 10 ? (level - 10) * (level - 10) ~/ 2 : 0);
 
   static int xpForWin(int wildLevel) => 9 + 4 * wildLevel;
 }

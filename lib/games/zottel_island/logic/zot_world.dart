@@ -35,12 +35,15 @@ class ZotGrid {
     block(area.camp.x, area.camp.y - 0.1, 0.85, 0.55);
     final b = bossBlocks ? area.boss : area.bossAside;
     block(b.x, b.y - 0.3, 1.5 * b.s, 0.8 * b.s);
+    for (final (x, y, _) in area.chests) {
+      block(x, y - 0.1, 0.6, 0.4);
+    }
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < cols; c++) {
         final x = (c + 0.5) * cell, y = (r + 0.5) * cell;
         // Beyond the stump the next area is still being built
-        final end = bossBlocks ? b.x - 0.6 : area.width - 2.2;
-        if (x < 0.6 || x > end || y < 1.6 || y > area.height - 0.4) _blocked[r * cols + c] = true;
+        final end = bossBlocks ? b.x - 0.6 : area.width - (area.last ? 2.2 : 0.3);
+        if (x < (area.index > 0 ? 0.3 : 0.6) || x > end || y < 1.6 || y > area.height - 0.4) _blocked[r * cols + c] = true;
       }
     }
   }
@@ -140,20 +143,21 @@ class WildZot {
   WildZot(this.kind, this.level, this.zone, this.pos, this.wait) : goal = pos;
 }
 
-enum WorldEventKind { berry, wild, boss, camp, end }
+enum WorldEventKind { berry, apple, flower, chest, wild, boss, camp, end, next, back }
 
 class WorldEvent {
   final WorldEventKind kind;
   final WildZot? wild;
   final Point<double>? at;
   final int berries;
-  const WorldEvent(this.kind, {this.wild, this.at, this.berries = 0});
+  final ZotCharm? charm;
+  const WorldEvent(this.kind, {this.wild, this.at, this.berries = 0, this.charm});
 }
 
 /// The walk through an area, without any screen.
 class ZotWorld {
   static const double speed = 3.7, touch = 0.95;
-  static const double berryTime = 45, spawnTime = 9;
+  static const double berryTime = 45, spawnTime = 9, appleTime = 80, flowerTime = 90;
 
   final ZotArea area;
   final Random rng;
@@ -169,19 +173,28 @@ class ZotWorld {
 
   final List<WildZot> wilds = [];
   final List<double> _spawnIn; // per zone
-  final List<double> berryIn, bushIn; // seconds until they are back, 0 = there
+  final List<double> berryIn, bushIn, treeIn; // seconds until they are back, 0 = there
+  double flowerIn = 0;
+  final Set<ZotCharm> opened; // chests
+
+  /// Whether the trees may give apples, there is a limit for the bag.
+  bool wantsApples = true;
   double _peace = 0;
   bool _atCamp = false, _atEnd = false;
 
-  ZotWorld(this.area, {this.bossWins = 0, Random? rng})
+  /// [fromRight]: the hero comes back from the next area.
+  ZotWorld(this.area, {this.bossWins = 0, Set<ZotCharm>? opened, bool fromRight = false, Random? rng})
       : rng = rng ?? Random(),
+        opened = {...?opened},
+        treeIn = List.filled(area.trees.length, 0),
         _spawnIn = List.filled(area.zones.length, 0),
         berryIn = List.filled(area.berries.length, 0),
         bushIn = List.filled(area.bushes.length, 0) {
     grid = ZotGrid(area, bossBlocks: bossWins == 0);
-    hero = campPlace;
-    buddy = Point(hero.x - 1, hero.y + 0.1);
-    _atCamp = true;
+    hero = fromRight ? Point(area.width - 2.4, area.path.last.$2 + 0.4) : campPlace;
+    left = fromRight;
+    buddy = Point(hero.x + (fromRight ? 1 : -1), hero.y + 0.1);
+    _atCamp = !fromRight;
     for (var i = 0; i < area.zones.length; i++) {
       _spawn(i);
     }
@@ -215,6 +228,12 @@ class ZotWorld {
         if (chased == null || w.pos.distanceTo(p) < chased!.pos.distanceTo(p)) chased = w;
       }
     }
+    for (final (cx, cy, _) in area.chests) {
+      if (chased == null && (x - cx).abs() < 0.9 && y < cy + 0.6 && y > cy - 1.4) {
+        _go(Point(cx, cy + 0.8));
+        return;
+      }
+    }
     final b = bossSpot;
     if (chased == null && (x - b.x).abs() < 1.5 * b.s && y < b.y + 0.5 && y > b.y - 2.6 * b.s) toBoss = true;
     _go(chased?.pos ?? (toBoss ? Point(b.x - 2.3 * b.s, b.y + 0.2) : p));
@@ -235,8 +254,12 @@ class ZotWorld {
   }
 
   /// After a fight: the wild one is gone, or it leaves the hero alone for a while.
-  void afterFight({WildZot? gone, bool lost = false}) {
+  /// The one the hero ran away from. It waits until the hero was gone or taps it.
+  WildZot? spared;
+
+  void afterFight({WildZot? gone, WildZot? fled, bool lost = false}) {
     stop();
+    spared = fled;
     _peace = 3;
     if (gone != null && wilds.remove(gone)) _spawnIn[area.zones.indexOf(gone.zone)] = spawnTime;
     if (lost) {
@@ -299,6 +322,25 @@ class ZotWorld {
       }
     }
 
+    for (var i = 0; i < treeIn.length; i++) {
+      treeIn[i] = max(0, treeIn[i] - dt);
+      final t = area.trees[i];
+      if (wantsApples && treeIn[i] == 0 && hero.distanceTo(Point(t.x, t.y)) < 1.35 * t.s) {
+        treeIn[i] = appleTime;
+        events.add(WorldEvent(WorldEventKind.apple, at: Point(t.x, t.y - 1.2)));
+      }
+    }
+    flowerIn = max(0, flowerIn - dt);
+    if (flowerIn == 0 && hero.distanceTo(Point(area.flower.x, area.flower.y)) < 1.0) {
+      events.add(WorldEvent(WorldEventKind.flower, at: Point(area.flower.x, area.flower.y)));
+    }
+    for (final (x, y, charm) in area.chests) {
+      if (!opened.contains(charm) && hero.distanceTo(Point(x, y)) < 1.25) {
+        opened.add(charm);
+        events.add(WorldEvent(WorldEventKind.chest, at: Point(x, y), charm: charm));
+      }
+    }
+
     for (var i = 0; i < _spawnIn.length; i++) {
       if (_spawnIn[i] <= 0) continue;
       _spawnIn[i] -= dt;
@@ -323,8 +365,10 @@ class ZotWorld {
     if (atCamp && !_atCamp) events.add(const WorldEvent(WorldEventKind.camp));
     _atCamp = atCamp;
 
+    if (spared case final w? when identical(w, chased) || hero.distanceTo(w.pos) > touch + 1) spared = null;
     if (_peace == 0) {
       for (final w in wilds) {
+        if (identical(w, spared)) continue;
         // Out of the pond they reach a bit further
         if (w.born > 1 && hero.distanceTo(w.pos) < (w.zone.water ? (identical(w, chased) ? 2.9 : 0) : touch)) {
           stop();
@@ -337,8 +381,9 @@ class ZotWorld {
         return events..add(const WorldEvent(WorldEventKind.boss));
       }
     }
-    final atEnd = hero.x > area.width - 3.4;
-    if (atEnd && !_atEnd) events.add(const WorldEvent(WorldEventKind.end));
+    final atEnd = hero.x > area.width - (area.last ? 3.4 : 1.1);
+    if (atEnd && !_atEnd) events.add(WorldEvent(area.last ? WorldEventKind.end : WorldEventKind.next));
+    if (area.index > 0 && hero.x < 1.0 && left) events.add(const WorldEvent(WorldEventKind.back));
     _atEnd = atEnd;
     return events;
   }

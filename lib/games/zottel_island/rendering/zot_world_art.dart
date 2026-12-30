@@ -9,6 +9,7 @@ import 'zot_brush.dart';
 import 'zot_ground.dart';
 import 'zot_hand.dart';
 import 'zot_sprites.dart';
+import 'zot_symbols.dart';
 
 /// Ground of an area, drawn once and kept in pieces.
 class ZotGroundTiles {
@@ -23,6 +24,7 @@ class ZotGroundTiles {
       [for (final (x, y) in a.path) Offset(x, y)],
       Offset(a.pond.x, a.pond.y),
       pondScale: a.pond.s,
+      theme: a.theme,
     ).paint(Canvas(recorder));
     final all = recorder.endRecording();
     for (var x = 0.0; x < a.width; x += _wide) {
@@ -59,9 +61,12 @@ class WorldFx {
   final Offset at;
   final double start;
   final int berries;
-  final bool hearts;
-  const WorldFx(this.at, this.start, {this.berries = 0, this.hearts = false});
+  final bool hearts, apple;
+  final ZotCharm? charm;
+  const WorldFx(this.at, this.start, {this.berries = 0, this.hearts = false, this.apple = false, this.charm});
 }
+
+const crystalColors = {ZotBoss.stump: Color(0xFF7BE05A), ZotBoss.kraken: Color(0xFF55C8FF), ZotBoss.volcano: Color(0xFFFF8A3A)};
 
 class ZotWorldArt {
   final ZotWorld world;
@@ -100,14 +105,14 @@ class ZotWorldArt {
 
     final things = <ZotProp>[];
     for (final (i, t) in a.trees.indexed) {
-      if (seen(t.x, t.y)) things.add(keep(appleTree(t.x, t.y, t.s, seed: i), t.x, 1.45 * t.s, ('tree', i)));
+      if (seen(t.x, t.y)) things.add(keep(treeOf(a.theme, t.x, t.y, t.s, seed: i, full: world.treeIn[i] == 0), t.x, 1.6 * t.s, ('tree', i, world.treeIn[i] == 0)));
     }
     for (final (i, t) in a.bushes.indexed) {
       final full = world.bushIn[i] == 0;
-      if (seen(t.x, t.y)) things.add(keep(berryBush(t.x, t.y, t.s, full: full), t.x, t.s, ('bush', i, full)));
+      if (seen(t.x, t.y)) things.add(keep(berryBush(t.x, t.y, t.s, full: full, theme: a.theme), t.x, t.s, ('bush', i, full)));
     }
     for (final (i, t) in a.stones.indexed) {
-      if (seen(t.x, t.y)) things.add(keep(stone(t.x, t.y, t.s), t.x, 0.8 * t.s, ('stone', i)));
+      if (seen(t.x, t.y)) things.add(keep(stone(t.x, t.y, t.s, theme: a.theme), t.x, 0.8 * t.s, ('stone', i)));
     }
     for (final (i, g) in a.zones.indexed) {
       if (g.water) continue;
@@ -118,13 +123,23 @@ class ZotWorldArt {
           c.save();
           c.translate(x, y);
           c.skew(sin(time * 2 + i + row) * 0.07, 0);
-          z.still(c, ('grass', i, row), Rect.fromLTRB(-w / 2 - 0.4, -0.95, w / 2 + 0.4, 0.2), tallGrass(0, 0, w, seed: i * 3 + row).draw);
+          z.still(c, ('grass', i, row), Rect.fromLTRB(-w / 2 - 0.4, -0.95, w / 2 + 0.4, 0.2), tallGrass(0, 0, w, seed: i * 3 + row, theme: a.theme).draw);
           c.restore();
         }));
       }
     }
     if (seen(a.camp.x, a.camp.y)) things.add((y: a.camp.y, draw: (c) => _camp(c, a.camp, time, z)));
-    if (seen(a.width - 2.2, 8)) things.add(barrier(a.width - 1.7, 8.2, 1.05, shake: ((time - barrierHit) / 0.8).clamp(0, 1)));
+    for (final (x, y, charm) in a.chests) {
+      if (seen(x, y)) things.add(chest(x, y, open: world.opened.contains(charm), time: time));
+    }
+    if (seen(a.flower.x, a.flower.y)) things.add(healFlower(a.flower.x, a.flower.y, open: world.flowerIn == 0, time: time));
+    final endY = a.path.last.$2;
+    if (a.last) {
+      if (seen(a.width - 2.2, endY)) things.add(barrier(a.width - 1.7, endY + 0.6, 1.05, shake: ((time - barrierHit) / 0.8).clamp(0, 1)));
+    } else if (seen(a.width - 1.4, endY)) {
+      things.add(waySign(a.width - 1.6, endY - 0.85, ZotTheme.values[a.index + 1]));
+    }
+    if (a.index > 0 && seen(1.2, a.path.first.$2)) things.add(waySign(1.5, a.path.first.$2 - 0.9, ZotTheme.values[a.index - 1], left: true));
 
     for (final w in world.wilds) {
       if (!seen(w.pos.x, w.pos.y)) continue;
@@ -142,7 +157,7 @@ class ZotWorldArt {
     }
     final boss = world.bossSpot;
     if (seen(boss.x, boss.y)) {
-      things.add((y: boss.y, draw: (c) => z.brummstumpf(c, Offset(boss.x, boss.y), boss.s, time: time, mood: save.stumpWins > 0 ? ZotMood.joy : ZotMood.normal)));
+      things.add((y: boss.y, draw: (c) => z.boss(c, a.guard, Offset(boss.x, boss.y), boss.s, time: time, mood: world.bossWins > 0 ? ZotMood.joy : ZotMood.normal)));
     }
 
     final hero = Offset(world.hero.x, world.hero.y), buddy = Offset(world.buddy.x, world.buddy.y);
@@ -165,6 +180,13 @@ class ZotWorldArt {
           final k = (t * 1.5 - i * 0.07).clamp(0.0, 1.0);
           if (k > 0 && k < 1) _heart(c, f.at + Offset((i - 3) * 0.42 + sin(k * 8 + i) * 0.12, -0.6 - k * 2.2), 0.2 * sin(k * pi));
         }
+      } else if (f.charm case final charm?) {
+        final k = Curves.easeOutBack.transform((t * 3).clamp(0, 1)), o = f.at - Offset(0, 1.0 + k * 0.9);
+        glow(c, o, 1.5 * k, 1.5 * k, const Color(0xDDFFF3A0));
+        at(c, o.dx, o.dy, () => charmSign(c, charm), sx: max(0.01, 0.75 * k));
+      } else if (f.apple) {
+        final to = view.topLeft + const Offset(0.9, 4.6), k = Curves.easeInOut.transform((t * 2).clamp(0, 1)), o = Offset.lerp(f.at, to, k)! - Offset(0, sin(k * pi) * 1.2);
+        if (k < 1) at(c, o.dx, o.dy, () => appleSign(c), sx: 0.3);
       } else {
         final to = view.bottomRight - const Offset(1.4, 0.8), k = Curves.easeInOut.transform((t * 2).clamp(0, 1));
         for (var i = 0; i < f.berries && k < 1; i++) {
@@ -177,17 +199,19 @@ class ZotWorldArt {
   }
 
   void _camp(Canvas c, Spot camp, double time, ZotSprites z) {
-    final wins = min(save.stumpWins, 3);
     final f = (time / 0.09).floor() % 24;
     c.save();
     c.translate(camp.x, camp.y);
     z.still(c, ('camp', f), const Rect.fromLTRB(-2, -1.7, 2, 1.2), (c) => campfire(0, 0, 1, f * pi / 24 * 2).draw(c));
     // Crystals of the boss shine here
-    for (var i = 0; i < wins; i++) {
-      final o = Offset(-1.25 - i * 0.55, 0.35);
-      glow(c, o - const Offset(0, 0.4), 0.5, 0.6, const Color(0x889CF06A));
-      solid(c, polygon([o, o + const Offset(-0.2, -0.3), o + const Offset(-0.1, -0.85), o + const Offset(0.1, -0.85), o + const Offset(0.2, -0.3)]), const Color(0xFF7BE05A), edge: 0.04);
-      c.drawLine(o + const Offset(-0.06, -0.72), o + const Offset(-0.1, -0.32), line(const Color(0xCCFFFFFF), 0.05));
+    var i = 0;
+    for (final b in ZotBoss.values) {
+      for (var n = 0; n < min(save.winsOver(b), 3); n++, i++) {
+        final o = Offset(-1.2 - (i % 3) * 0.5 - (i ~/ 3) * 0.16, 0.2 + (i ~/ 3) * 0.42), col = crystalColors[b]!;
+        glow(c, o - const Offset(0, 0.4), 0.5, 0.6, tint(col, 0.3).withValues(alpha: 0.53));
+        solid(c, polygon([o, o + const Offset(-0.2, -0.3), o + const Offset(-0.1, -0.85), o + const Offset(0.1, -0.85), o + const Offset(0.2, -0.3)]), col, edge: 0.04);
+        c.drawLine(o + const Offset(-0.06, -0.72), o + const Offset(-0.1, -0.32), line(const Color(0xCCFFFFFF), 0.05));
+      }
     }
     c.restore();
   }

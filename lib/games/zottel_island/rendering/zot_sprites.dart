@@ -2,7 +2,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../models/zot_species.dart';
-import 'zot_bosses.dart';
+import 'zot_bosses_more.dart';
 import 'zot_figures.dart';
 import 'zot_hero.dart';
 import 'zot_pen.dart';
@@ -119,15 +119,53 @@ class ZotSprites {
     canvas.restore();
   }
 
-  void brummstumpf(Canvas canvas, Offset foot, double size, {double time = 0, double attack = 0, double yawn = 0, ZotMood mood = ZotMood.normal}) {
-    if (scale == null) return drawBrummstumpf(canvas, foot, size, time: time, attack: attack, yawn: yawn, mood: mood);
-    final hits = attack > 0 && attack < 1, y = (yawn * 6).round();
+  void boss(Canvas canvas, ZotBoss boss, Offset foot, double size, {double time = 0, double attack = 0, double warn = 0, int heat = 0, bool shell = false, ZotMood mood = ZotMood.normal}) {
+    if (scale == null) return drawBoss(canvas, boss, foot, size, time: time, attack: attack, warn: warn, heat: heat, shell: shell, mood: mood);
+    final hits = attack > 0 && attack < 1, y = (warn * 6).round();
     final f = hits ? (attack * _attackFrames).floor() : _frame(time);
     canvas.save();
     canvas.translate(foot.dx, foot.dy);
-    still(canvas, ('stump', size, hits, f, y, mood), Rect.fromLTRB(-1.95 * size, -2.85 * size, 1.95 * size, 0.45 * size),
-        (c) => drawBrummstumpf(c, Offset.zero, size, time: hits ? 0.5 : _timeOf(f), attack: hits ? (f + 0.5) / _attackFrames : 0, yawn: y / 6, mood: mood),
+    still(canvas, (boss, size, hits, f, y, heat, shell, mood), Rect.fromLTRB(-1.95 * size, -2.85 * size, 1.95 * size, 0.45 * size),
+        (c) => drawBoss(c, boss, Offset.zero, size, time: hits ? 0.5 : _timeOf(f), attack: hits ? (f + 0.5) / _attackFrames : 0, warn: y / 6, heat: heat, shell: shell, mood: mood),
         maxScale: 170 / size);
+    canvas.restore();
+  }
+
+  /// A round picture of him.
+  void bossFace(Canvas canvas, ZotBoss boss, Offset o, double r, {ZotMood mood = ZotMood.normal, bool dark = false}) {
+    if (dark) return shadowOfBoss(canvas, boss, o + Offset(0, r * 0.95), r * 0.72);
+    canvas.save();
+    canvas.translate(o.dx, o.dy);
+    void draw(Canvas c) {
+      c.drawCircle(Offset.zero, r, Paint()..color = const Color(0xFFCDEBA0));
+      c.save();
+      c.clipPath(Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r)));
+      drawBoss(c, boss, Offset(0, r * 1.15), r * (boss == ZotBoss.stump ? 1.05 : 0.95), mood: mood);
+      c.restore();
+      c.drawCircle(Offset.zero, r, Paint()..style = PaintingStyle.stroke..strokeWidth = r * 0.13..color = Colors.white);
+    }
+
+    final rect = Rect.fromCircle(center: Offset.zero, radius: r * 1.1);
+    still(canvas, ('bossface', boss, r, mood), rect, draw);
+    canvas.restore();
+  }
+
+  /// Only the outline of a boss nobody has met.
+  void shadowOfBoss(Canvas canvas, ZotBoss boss, Offset foot, double size) {
+    canvas.save();
+    canvas.translate(foot.dx, foot.dy);
+    _dark(canvas, ('bossdark', boss, size), Rect.fromLTRB(-1.95 * size, -2.85 * size, 1.95 * size, 0.45 * size), (c) => drawBoss(c, boss, Offset.zero, size));
+    canvas.restore();
+  }
+
+  /// A small sign of radius 1, drawn at [o] with radius [r].
+  void sign(Canvas canvas, Object key, Offset o, double r, void Function(Canvas) draw, {double alpha = 1}) {
+    canvas.save();
+    canvas.translate(o.dx, o.dy);
+    still(canvas, ('sign', key, r), Rect.fromCircle(center: Offset.zero, radius: r * 1.4), (c) {
+      c.scale(r);
+      draw(c);
+    }, alpha: alpha);
     canvas.restore();
   }
 }

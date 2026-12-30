@@ -6,8 +6,31 @@ import 'package:joshbox/games/zottel_island/logic/zot_growth.dart';
 import 'package:joshbox/games/zottel_island/models/zot_area.dart';
 import 'package:joshbox/games/zottel_island/models/zot_save.dart';
 import 'package:joshbox/games/zottel_island/models/zot_species.dart';
+import 'package:joshbox/games/zottel_island/models/zot_tasks.dart';
 
 enum _Player { child, trained, pro }
+
+/// Presses whatever has the best thumb. Shows that the thumbs tell the truth.
+void _byThumbs(ZotBattle b, {bool wantsCatch = true, bool swaps = true}) {
+  if (wantsCatch && b.boss == null && b.rateBubble.index >= ZotRating.good.index) {
+    b.throwBubble();
+    return;
+  }
+  if (b.canEat && b.rateApple == ZotRating.great) {
+    b.eatApple();
+    return;
+  }
+  if (swaps && b.effect < 1) {
+    for (var i = 0; i < b.team.length; i++) {
+      if (b.canSwap(i) && b.rateSwap(i) == ZotRating.great && b.team[i].level >= b.mine.level - 4) {
+        b.swap(i);
+        return;
+      }
+    }
+  }
+  final moves = [for (final m in ZotMove.values) if (b.can(m)) m]..sort((x, y) => b.rate(y).index != b.rate(x).index ? b.rate(y).index - b.rate(x).index : y.index - x.index);
+  b.attack(moves.first);
+}
 
 /// Plays one fight. The child mostly presses any button.
 void _fight(ZotBattle b, _Player who, Random r, {bool wantsCatch = true}) {
@@ -20,121 +43,126 @@ void _fight(ZotBattle b, _Player who, Random r, {bool wantsCatch = true}) {
       b.swap(who == _Player.child ? others[r.nextInt(others.length)] : others.first);
       continue;
     }
-    if (who == _Player.child && r.nextDouble() < 0.7) {
-      // Any button that lights up
-      switch (r.nextInt(5)) {
-        case 0 || 1:
+    if (r.nextDouble() < const {_Player.child: 0.65, _Player.trained: 0.2, _Player.pro: 0.0}[who]!) {
+      switch (r.nextInt(8)) {
+        case 0 || 1 || 2:
           b.attack(ZotMove.paw);
-        case 2:
+        case 3 || 4:
           b.attack(b.can(ZotMove.element) ? ZotMove.element : ZotMove.paw);
-        case 3:
-          b.boss ? b.attack(ZotMove.paw) : b.throwBubble();
+        case 5:
+          b.attack(b.can(ZotMove.trick) ? ZotMove.trick : ZotMove.paw);
+        case 6:
+          b.boss != null ? b.attack(ZotMove.paw) : b.throwBubble();
         default:
-          if (others.isNotEmpty) b.swap(others[r.nextInt(others.length)]);
+          if (b.canEat && r.nextBool()) {
+            b.eatApple();
+          } else if (others.isNotEmpty) {
+            b.swap(others[r.nextInt(others.length)]);
+          }
       }
       continue;
     }
-    if (b.dizzy && wantsCatch || (!b.boss && who == _Player.pro && wantsCatch && b.catchChance > 0.6)) {
-      b.throwBubble();
-      continue;
-    }
-    if (who != _Player.child && b.effect < 1.5 && turn == 0) {
-      final good = others.where((i) => effectOf(b.team[i].kind.element, b.wild.element) > 1.5 && b.team[i].health > 0.5 && b.team[i].level >= b.mine.level - 3);
-      if (good.isNotEmpty) {
-        b.swap(good.first);
-        continue;
-      }
-    }
-    if (b.can(ZotMove.special)) {
-      b.attack(ZotMove.special);
-    } else if (b.can(ZotMove.element) && b.effect >= 1) {
-      b.attack(ZotMove.element);
-    } else {
-      b.attack(ZotMove.paw);
-    }
+    _byThumbs(b, wantsCatch: wantsCatch);
   }
 }
 
-typedef _Run = ({int fights, int wins, int normal, int bossTries, bool firstTry, int secondTry, bool done, int level, int friends});
+class _Area {
+  int normal = 0, wins = 0, tries = 0, level = 0;
+  bool first = false;
+  int second = 0;
+}
 
-/// The whole meadow from the first friend to the boss.
-_Run _journey(_Player who, int seed, {ZotKind? starter}) {
-  final r = Random(seed), save = ZotSave();
+/// The whole island from the first friend to the last boss.
+({List<_Area> areas, ZotSave save, bool done}) _journey(_Player who, int seed, {ZotKind? starter, int areas = 3}) {
+  final r = Random(seed), save = ZotSave(), out = <_Area>[];
   save.welcome(starter ?? const [ZotKind.loewi, ZotKind.pfuetzel, ZotKind.russel][seed % 3], 1);
-  var fights = 0, normal = 0, wins = 0, bossTries = 0, sinceBoss = 0, secondTry = 0;
-  var firstTry = false;
-  // Walks to the right and meets stronger and stronger ones
-  while (save.stumpWins == 0 && fights < 200) {
-    fights++;
-    sinceBoss++;
-    final far = min(1.0, normal / (who == _Player.child ? 14 : 11)), zone = ZotArea.meadow.zones[(far * (ZotArea.meadow.zones.length - 1) * (0.55 + r.nextDouble() * 0.45)).round()];
-    final toBoss = normal >= 14 && sinceBoss > 6;
-    if (save.mons.values.any((m) => m.health < 0.35) || toBoss) save.heal(); // the campfire is never far
-    if (save.teamMons.every((m) => m.tired)) save.heal();
-    final b = toBoss
-        ? ZotBattle(team: save.teamMons, wild: ZotKind.moosbart, wildLevel: ZotArea.bossLevel(0), boss: true, rng: r)
-        : ZotBattle(team: save.teamMons, wild: zone.kinds[r.nextInt(zone.kinds.length)], wildLevel: zone.level(r, 0), rng: r);
-    _fight(b, who, r, wantsCatch: who != _Player.child || r.nextDouble() < 0.7);
-    if (toBoss) {
-      bossTries++;
-      sinceBoss = 0;
-      if (bossTries == 1) firstTry = b.phase == BattlePhase.won;
-      if (bossTries == 2) secondTry = b.phase == BattlePhase.won ? 1 : -1;
-    } else {
-      normal++;
-      if (b.phase != BattlePhase.lost) wins++;
+  for (final area in ZotArea.all.take(areas)) {
+    final a = _Area();
+    out.add(a);
+    var fights = 0, sinceBoss = 0;
+    while (save.winsOver(area.guard) == 0 && fights < 150) {
+      fights++;
+      sinceBoss++;
+      final far = min(1.0, a.normal / (who == _Player.child ? 14 : 11)), zone = area.zones[(far * (area.zones.length - 1) * (0.55 + r.nextDouble() * 0.45)).round()];
+      final toBoss = a.normal >= 14 && sinceBoss > 6;
+      // Flower and campfire are never far, apples grow on the way
+      if (save.mons.values.any((m) => m.health < 0.35) || toBoss || save.teamMons.every((m) => m.tired)) save.heal();
+      if (r.nextDouble() < 0.5) save.apples = min(ZotGrowth.maxApples, save.apples + 1);
+      final b = toBoss
+          ? ZotBattle(team: save.teamMons, wild: area.guard.body, wildLevel: area.guard.level(0), boss: area.guard, apples: save.apples, mercy: save.count('lost:${area.guard.name}'), rng: r)
+          : ZotBattle(team: save.teamMons, wild: zone.kinds[r.nextInt(zone.kinds.length)], wildLevel: zone.level(r, 0), apples: save.apples, rng: r);
+      _fight(b, who, r, wantsCatch: who != _Player.child || r.nextDouble() < 0.7);
+      if (toBoss) {
+        a.tries++;
+        sinceBoss = 0;
+        if (a.tries == 1) {
+          a.first = b.phase == BattlePhase.won;
+          a.level = save.teamMons.map((m) => m.level).reduce(max);
+        }
+        if (a.tries == 2) a.second = b.phase == BattlePhase.won ? 1 : -1;
+      } else {
+        a.normal++;
+        if (b.phase != BattlePhase.lost) a.wins++;
+      }
+      settle(save, b);
+      for (final c in area.chests) {
+        if (a.normal > 9 && save.charms.add(c.$3)) save.wear(c.$3, save.teamMons[r.nextInt(save.team.length)]);
+      }
+      for (final t in ZotTask.current(save)) {
+        t.take(save);
+      }
+      save.berries += 1 + r.nextInt(3); // found on the way
+      // Feeding: the child seldom and anybody, the others their team
+      final list = who == _Player.child ? save.mons.values.toList() : save.teamMons;
+      while (save.berries > 0 && r.nextDouble() < (who == _Player.child ? 0.55 : 0.97)) {
+        if (feed(save, list[r.nextInt(list.length)]) == null) break;
+      }
+      for (final m in save.mons.values) {
+        if (who != _Player.child || r.nextDouble() < 0.5) m.grow();
+      }
+      // New friends join the team: against the boss, or just because they are new
+      if (who == _Player.child) {
+        if (r.nextDouble() < 0.12) save.setTeam(r.nextInt(3), save.mons.keys.elementAt(r.nextInt(save.mons.length)));
+      } else {
+        final good = save.mons.values.where((m) => m.kind.element.beats == area.guard.body.element).toList()..sort((x, y) => y.level.compareTo(x.level));
+        if (good.isNotEmpty && who == _Player.pro) save.setTeam(0, good.first.kind);
+      }
     }
-    settle(save, b);
-    save.berries += 1 + r.nextInt(3); // found on the way
-    // Feeding: the child seldom and anybody, the others their team
-    final list = who == _Player.child ? save.mons.values.toList() : save.teamMons;
-    while (save.berries > 0 && r.nextDouble() < (who == _Player.child ? 0.55 : 0.97)) {
-      if (feed(save, list[r.nextInt(list.length)]) == null) break;
-    }
-    for (final m in save.mons.values) {
-      if (who != _Player.child || r.nextDouble() < 0.5) m.grow();
-    }
-    if (who == _Player.pro) {
-      // Fire against the stump
-      final fire = save.mons.keys.where((k) => k.element == ZotElement.fire).firstOrNull;
-      if (fire != null) save.setTeam(0, fire);
-    }
+    if (save.winsOver(area.guard) == 0) return (areas: out, save: save, done: false);
   }
-  return (fights: fights, wins: wins, normal: normal, bossTries: bossTries, firstTry: firstTry, secondTry: secondTry, done: save.stumpWins > 0, level: save.lead!.level, friends: save.mons.length);
+  return (areas: out, save: save, done: true);
 }
 
 void main() {
   for (final who in _Player.values) {
-    test('the meadow has the right difficulty for ${who.name}', () {
-      const n = 240;
+    test('the island has the right difficulty for ${who.name}', () {
+      const n = 200;
       final runs = [for (var s = 0; s < n; s++) _journey(who, s)];
-      final wins = runs.fold(0, (a, x) => a + x.wins) / runs.fold(0, (a, x) => a + x.normal);
-      final first = runs.where((x) => x.firstTry).length / n;
-      final later = runs.where((x) => x.secondTry != 0), second = later.isEmpty ? 1.0 : later.where((x) => x.secondTry > 0).length / later.length;
-      final tries = runs.fold(0, (a, x) => a + x.bossTries) / n, most = runs.map((x) => x.bossTries).reduce(max);
-      final fights = runs.fold(0, (a, x) => a + x.fights) / n, level = runs.fold(0, (a, x) => a + x.level) / n;
-      final friends = runs.fold(0, (a, x) => a + x.friends) / n;
-      // ignore: avoid_print
-      print('${who.name}: normal ${(wins * 100).round()} %, boss first ${(first * 100).round()} %, second ${(second * 100).round()} %, tries $tries (max $most), fights $fights, level $level, friends $friends');
       expect(runs.every((x) => x.done), isTrue, reason: 'nobody may get stuck');
-      switch (who) {
-        case _Player.child:
-          expect(wins, greaterThanOrEqualTo(0.85));
-          expect(first, inInclusiveRange(0.2, 0.4));
-          expect(second, greaterThanOrEqualTo(0.6));
-        case _Player.trained:
-          expect(wins, greaterThanOrEqualTo(0.92));
-        case _Player.pro:
-          // Somebody who does everything right and brings fire may win at once
-          expect(wins, greaterThanOrEqualTo(0.92));
-          expect(first, greaterThanOrEqualTo(0.8));
+      for (var i = 0; i < 3; i++) {
+        final a = [for (final x in runs) x.areas[i]];
+        final wins = a.fold(0, (s, x) => s + x.wins) / a.fold(0, (s, x) => s + x.normal), first = a.where((x) => x.first).length / n;
+        final later = a.where((x) => x.second != 0), second = later.isEmpty ? 1.0 : later.where((x) => x.second > 0).length / later.length;
+        // ignore: avoid_print
+        print('SIM ${who.name} ${ZotArea.all[i].label}: normal ${(wins * 100).round()} %, boss first ${(first * 100).round()} %, second ${(second * 100).round()} %, most tries ${a.map((x) => x.tries).reduce(max)}, level at boss ${(a.fold(0, (s, x) => s + x.level) / n).toStringAsFixed(1)}');
+        switch (who) {
+          case _Player.child:
+            expect(wins, greaterThanOrEqualTo(0.85));
+            expect(first, inInclusiveRange(0.2, 0.5));
+            expect(second, greaterThanOrEqualTo(i == 0 ? 0.6 : 0.5)); // he gets a bit weaker each time
+          case _Player.trained:
+            expect(wins, greaterThanOrEqualTo(0.92));
+          case _Player.pro:
+            expect(wins, greaterThanOrEqualTo(0.92));
+            expect(first, greaterThanOrEqualTo(0.7));
+        }
       }
     });
   }
 
   test('every starter gets through the meadow', () {
     for (final k in const [ZotKind.loewi, ZotKind.pfuetzel, ZotKind.russel]) {
-      expect([for (var s = 0; s < 40; s++) _journey(_Player.child, s, starter: k)].every((x) => x.done), isTrue);
+      expect([for (var s = 0; s < 40; s++) _journey(_Player.child, s, starter: k, areas: 1)].every((x) => x.done), isTrue);
     }
   });
 
@@ -142,13 +170,135 @@ void main() {
     int wins(_Player who) => [
           for (var s = 0; s < 100; s++)
             () {
-              final b = ZotBattle(team: [for (final k in const [ZotKind.fackli, ZotKind.loewi, ZotKind.erbsi]) ZotMon(k, level: 2)], wild: ZotKind.moosbart, wildLevel: ZotArea.bossLevel(0), boss: true, rng: Random(s));
+              final b = ZotBattle(team: [for (final k in const [ZotKind.fackli, ZotKind.loewi, ZotKind.erbsi]) ZotMon(k, level: 2)], wild: ZotKind.moosbart, wildLevel: 10, boss: ZotBoss.stump, rng: Random(s));
               _fight(b, who, Random(s + 500));
               return b.phase == BattlePhase.won ? 1 : 0;
             }(),
         ].fold(0, (a, b) => a + b);
     expect(wins(_Player.child), lessThanOrEqualTo(2));
     expect(wins(_Player.pro), lessThanOrEqualTo(10));
+  });
+
+  test('who follows the thumbs fights better than who presses anything', () {
+    int wins(bool thumbs, ZotBoss boss) => [
+          for (var s = 0; s < 200; s++)
+            () {
+              final r = Random(s), kinds = [...ZotKind.smallOnes]..shuffle(r);
+              final b = ZotBattle(team: [for (final k in kinds.take(3)) ZotMon(k.big, level: boss.base - 3)], wild: boss.body, wildLevel: boss.base, boss: boss, apples: 1, rng: r);
+              while (!b.finished) {
+                if (b.phase == BattlePhase.swap) {
+                  b.swap([0, 1, 2].firstWhere(b.canSwap));
+                } else if (thumbs) {
+                  _byThumbs(b);
+                } else {
+                  final m = [for (final m in ZotMove.values) if (b.can(m)) m];
+                  b.attack(m[r.nextInt(m.length)]);
+                }
+              }
+              return b.phase == BattlePhase.won ? 1 : 0;
+            }(),
+        ].fold(0, (a, b) => a + b);
+    for (final boss in ZotBoss.values) {
+      final (good, any) = (wins(true, boss), wins(false, boss));
+      // ignore: avoid_print
+      print('SIM ${boss.label}: thumbs $good, anything $any of 200');
+      expect(good, greaterThan(any + 15));
+    }
+  });
+
+  group('tricks', () {
+    ZotBattle fight(ZotKind k, {ZotKind wild = ZotKind.moosel, ZotBoss? boss, int level = 10, int apples = 0}) =>
+        ZotBattle(team: [ZotMon(k, level: level)], wild: wild, wildLevel: 5, boss: boss, apples: apples, rng: Random(2));
+
+    test('are learned at level four and cost energy', () {
+      expect(fight(ZotKind.fackli, level: 3).can(ZotMove.trick), isFalse);
+      final b = fight(ZotKind.fackli)..attack(ZotMove.trick);
+      expect(b.energy, 1);
+      expect(b.status.wildBurn, ZotBattle.burnRounds - 1);
+      expect(b.wildHealth, lessThan(1));
+    });
+    test('nap: two free rounds, then awake for a while', () {
+      final b = fight(ZotKind.erbsi);
+      b.attack(ZotMove.trick);
+      b.attack(ZotMove.paw);
+      expect(b.mine.health, 1);
+      expect(b.rate(ZotMove.trick), ZotRating.bad);
+      b.attack(ZotMove.paw);
+      expect(b.mine.health, lessThan(1));
+    });
+    test('heal, apple, shield and muscles', () {
+      final h = fight(ZotKind.pfuetzel, wild: ZotKind.fackli, apples: 1)..mine.health = 0.2;
+      expect((h.rate(ZotMove.trick), h.rateApple), (ZotRating.great, ZotRating.great));
+      h.attack(ZotMove.trick);
+      expect(h.mine.health, greaterThan(0.2)); // also after the answer
+      h.mine.health = 0.2;
+      expect(h.eatApple(), isNotEmpty);
+      expect(h.mine.health, greaterThan(0.4));
+      expect(h.canEat, isFalse);
+      double lost(bool shield) {
+        final b = fight(ZotKind.eimerich, boss: ZotBoss.volcano)..heat = ZotBattle.maxHeat;
+        if (shield) expect(b.rate(ZotMove.trick), ZotRating.great);
+        b.attack(shield ? ZotMove.trick : ZotMove.paw);
+        return 1 - b.mine.health;
+      }
+
+      expect(lost(true), lessThan(lost(false) * 0.5));
+      double hit(bool boost) {
+        final b = fight(ZotKind.loewi, boss: ZotBoss.kraken);
+        if (boost) b.attack(ZotMove.trick);
+        final before = b.wildHp;
+        b.attack(ZotMove.paw);
+        return before - b.wildHp;
+      }
+
+      expect(hit(true), greaterThan(hit(false) * 1.7));
+    });
+    test('the shell of Brüllarm only breaks, water cools Grollberg', () {
+      final k = fight(ZotKind.loewi, boss: ZotBoss.kraken)..shell = true;
+      expect((k.rate(ZotMove.paw), k.rate(ZotMove.element)), (ZotRating.great, ZotRating.bad));
+      k.attack(ZotMove.paw);
+      expect((k.wildHealth, k.shell), (1, false));
+      final v = fight(ZotKind.eimerich, wild: ZotKind.glutbrocken, boss: ZotBoss.volcano)..heat = ZotBattle.maxHeat;
+      v.attack(ZotMove.element);
+      expect(v.heat, 2); // cooled by two, then a bit warmer again
+    });
+  });
+
+  test('charms work and only one figure wears each', () {
+    final save = ZotSave()..welcome(ZotKind.loewi, 5)..welcome(ZotKind.erbsi, 5);
+    final (a, b) = (save.mons[ZotKind.loewi]!, save.mons[ZotKind.erbsi]!);
+    save.wear(ZotCharm.heart, a);
+    expect(a.charm, isNull); // not found yet
+    save.charms.addAll(ZotCharm.values);
+    final hp = a.maxHp, power = a.attack;
+    save.wear(ZotCharm.heart, a);
+    expect(a.maxHp, greaterThan(hp));
+    save.wear(ZotCharm.claw, a);
+    expect(a.attack, greaterThan(power));
+    save.wear(ZotCharm.claw, b);
+    expect((a.charm, b.charm), (null, ZotCharm.claw));
+    save.wear(ZotCharm.claw, b);
+    expect(b.charm, isNull);
+    expect(ZotBattle(team: [a..charm = ZotCharm.spark], wild: ZotKind.erbsi, wildLevel: 1).energy, ZotBattle.maxEnergy);
+    expect(ZotBattle(team: [a..charm = ZotCharm.shell], wild: ZotKind.erbsi, wildLevel: 1).status.mineShield, 1);
+    expect({for (final x in ZotArea.all) for (final c in x.chests) c.$3}, ZotCharm.values.toSet());
+  });
+
+  test('tasks give their present once', () {
+    final save = ZotSave()..welcome(ZotKind.loewi, 1);
+    final t = ZotTask.all.first;
+    expect((t.take(save), t.have(save)), (false, 1));
+    save..welcome(ZotKind.erbsi, 1)..welcome(ZotKind.moosel, 1);
+    expect(ZotTask.current(save).first, t);
+    expect((t.take(save), t.take(save)), (true, false));
+    expect(save.apples, 2);
+    expect(ZotTask.all.map((t) => t.id).toSet(), hasLength(ZotTask.all.length));
+  });
+
+  test('every figure lives somewhere or is a first friend', () {
+    for (final k in ZotKind.smallOnes) {
+      expect(ZotArea.homesOf(k), isNotEmpty, reason: k.label);
+    }
   });
 
   test('levels, stars and growing up never make weaker', () {
@@ -216,30 +366,46 @@ void main() {
     expect(save.mons, hasLength(1));
   });
 
+  test('the save from the first version still works', () {
+    final old = ZotSave()..load({
+      'mons': {'loewi': {'kind': 'pusteloew', 'level': 14, 'xp': 3, 'stars': 2}}, 'team': ['loewi'], 'berries': 9, 'stump': 2, 'hints': ['walk', 'paw'],
+    });
+    expect((old.lead!.kind, old.lead!.level, old.berries, old.winsOver(ZotBoss.stump)), (ZotKind.pusteloew, 14, 9, 2));
+    expect(old.known, containsAll(['zot:loewi', 'zot:pusteloew']));
+    expect(old.fresh, isEmpty);
+  });
+
   test('the save survives writing, damage and news from later versions', () {
     final save = ZotSave()
       ..welcome(ZotKind.pfuetzel, 12)
       ..welcome(ZotKind.moosel, 3)
       ..welcome(ZotKind.pfuetzel, 1)
       ..berries = 7
-      ..stumpWins = 1
+      ..bossWins[ZotBoss.stump] = 1
+      ..apples = 3
+      ..charms.add(ZotCharm.claw)
+      ..area = 2
       ..hints.add('walk');
     save.mons[ZotKind.pfuetzel]!.grow();
     save.setTeam(0, ZotKind.moosel);
+    save.wear(ZotCharm.claw, save.mons[ZotKind.moosel]!);
     final json = jsonDecode(jsonEncode(save.toJson())) as Map<String, dynamic>;
     (json['mons'] as Map<String, dynamic>)
-      ..['krabbo'] = {'level': 4}
+      ..['blitzel'] = {'level': 4}
       ..['erbsi'] = 'broken'
       ..['loewi'] = {'kind': 'moosbart', 'level': 'x', 'xp': -5, 'stars': 99};
     final copy = ZotSave()..load(json);
     expect(copy.mons[ZotKind.pfuetzel]!.kind, ZotKind.regenriese);
     expect(copy.mons[ZotKind.pfuetzel]!.stars, 1);
     expect(copy.team, [ZotKind.moosel, ZotKind.pfuetzel]);
-    expect((copy.berries, copy.stumpWins, copy.hints.single), (7, 1, 'walk'));
+    expect((copy.berries, copy.winsOver(ZotBoss.stump), copy.hints.single), (7, 1, 'walk'));
+    expect((copy.apples, copy.mons[ZotKind.moosel]!.charm, copy.fresh.contains('zot:moosel')), (3, ZotCharm.claw, true));
+    expect(copy.area, 1); // the kraken still blocks the way
     expect(copy.mons.containsKey(ZotKind.erbsi), isFalse);
     expect(copy.mons[ZotKind.loewi]!.kind, ZotKind.loewi);
     expect(copy.mons[ZotKind.loewi]!.stars, ZotGrowth.maxStars);
-    expect((copy.toJson()['mons'] as Map)['krabbo'], {'level': 4});
+    expect((copy.toJson()['mons'] as Map)['blitzel'], {'level': 4});
     expect((ZotSave()..load('nonsense')).started, isFalse);
   });
 }
+

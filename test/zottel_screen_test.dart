@@ -5,13 +5,16 @@ import 'package:joshbox/core/app_state.dart';
 import 'package:joshbox/core/sound_service.dart';
 import 'package:joshbox/games/zottel_island/logic/zot_battle.dart';
 import 'package:joshbox/games/zottel_island/logic/zot_voice.dart';
+import 'package:joshbox/games/zottel_island/models/zot_area.dart';
+import 'package:joshbox/games/zottel_island/models/zot_book.dart';
 import 'package:joshbox/games/zottel_island/models/zot_save.dart';
 import 'package:joshbox/games/zottel_island/models/zot_species.dart';
 import 'package:joshbox/games/zottel_island/rendering/zot_battle_art.dart';
-import 'package:joshbox/games/zottel_island/ui/zot_album_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_battle_screen.dart';
+import 'package:joshbox/games/zottel_island/ui/zot_book_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_care_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_help_screen.dart';
+import 'package:joshbox/games/zottel_island/ui/zot_map_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_world_screen.dart';
 
 const _sizes = [Size(1280, 800), Size(880, 400), Size(700, 320)];
@@ -148,15 +151,35 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('album and help at $size', (tester) async {
-      await _open(tester, size);
-      await tester.tap(find.byKey(const ValueKey('album')));
+    testWidgets('book and help at $size', (tester) async {
+      final state = await _open(tester, size), save = state.zottel;
+      save
+        ..welcome(ZotKind.erbsi, 1)
+        ..discover('trick:heal');
+      expect(ZotBookScreen.calls(save), isTrue);
+      await tester.tap(find.byKey(const ValueKey('book_button')));
       await _run(tester, 0.6);
-      expect(find.byType(ZotAlbumScreen), findsOneWidget);
-      for (var i = 0; i < 14; i++) {
-        await tester.tapAt(Offset(size.width * (0.2 + (i ~/ 2) * 0.12), size.height * (i.isEven ? 0.3 : 0.7)));
-        await tester.pump(const Duration(milliseconds: 50));
+      final book = tester.state<ZotBookScreenState>(find.byType(ZotBookScreen));
+      // A present waits: three friends
+      expect(book.chapter, BookChapter.tasks);
+      final berries = save.berries;
+      await tester.tapAt(book.row(0, size).center);
+      await _run(tester, 0.3);
+      expect(save.berries, greaterThan(berries));
+      for (final k in BookChapter.values) {
+        await tester.tapAt(tester.getCenter(find.byKey(ValueKey(k))));
+        await _run(tester, 0.7);
+        expect(book.chapter, k);
+        for (var i = 0; i < book.entries.length; i++) {
+          final r = book.cell(i, size);
+          expect(r.width, greaterThan(40));
+          await tester.tapAt(r.center);
+          await _run(tester, 0.1);
+          expect(book.chosen, i);
+        }
+        expect(tester.takeException(), isNull);
       }
+      expect(save.fresh, isEmpty);
       await tester.tap(find.byKey(const ValueKey('back')));
       await _run(tester, 0.6);
       await tester.tap(find.byKey(const ValueKey('help')));
@@ -169,6 +192,110 @@ void main() {
     });
   }
 
+  for (final size in _sizes) {
+    testWidgets('apples, charms and map at $size', (tester) async {
+      final state = await _open(tester, size), save = state.zottel;
+      expect(find.byKey(const ValueKey('map')), findsNothing);
+      save
+        ..apples = 2
+        ..charms.add(ZotCharm.claw)
+        ..bossWins[ZotBoss.stump] = 1;
+      save.mons[ZotKind.pfuetzel]!.health = 0.2;
+      await tester.tap(find.byKey(const ValueKey('apple')));
+      await _run(tester, 0.3);
+      expect(save.apples, 1);
+      expect(save.mons[ZotKind.pfuetzel]!.health, closeTo(0.8, 0.001));
+      await tester.tap(find.byKey(const ValueKey('face_1')));
+      await _run(tester, 0.8);
+      await tester.tap(find.byKey(const ValueKey('apple')));
+      await tester.tap(find.byKey(const ValueKey(ZotCharm.claw)));
+      await tester.tap(find.byKey(const ValueKey(ZotCharm.feather))); // not found yet
+      await _run(tester, 0.3);
+      expect((save.apples, save.mons[ZotKind.pfuetzel]!.health, save.mons[ZotKind.pfuetzel]!.charm), (0, 1, ZotCharm.claw));
+      await tester.tap(find.byKey(const ValueKey('back')));
+      await _run(tester, 0.6);
+
+      for (final (i, allowed) in const [(2, false), (1, true)]) {
+        await tester.tap(find.byKey(const ValueKey('map')));
+        await _run(tester, 0.6);
+        await tester.tapAt(tester.state<ZotMapScreenState>(find.byType(ZotMapScreen)).spot(i, size).center);
+        await _run(tester, 0.7);
+        if (!allowed) {
+          expect(find.byType(ZotMapScreen), findsOneWidget);
+          await tester.tap(find.byKey(const ValueKey('back')));
+          await _run(tester, 0.6);
+        }
+      }
+      expect(_world(tester).world.area, ZotArea.beach);
+      expect((ZotSave()..load(save.toJson())).area, 1);
+      // On foot back to the meadow
+      _world(tester).world
+        ..wilds.clear()
+        ..hero = const Point(1.6, 8.4)
+        ..tap(0.4, 8.4);
+      await _run(tester, 1.5);
+      expect(_world(tester).world.area, ZotArea.meadow);
+      expect(_world(tester).world.hero.x, greaterThan(38));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('trick, apple and thumbs in a fight at $size', (tester) async {
+      _size(tester, size);
+      final state = AppState()..zottel.welcome(ZotKind.pfuetzel, 9)..zottel.welcome(ZotKind.moosel, 9);
+      state.zottel
+        ..apples = 1
+        ..lead!.health = 0.2;
+      final battle = ZotBattle(team: state.zottel.teamMons, wild: ZotKind.fackli, wildLevel: 3, apples: 1, rng: Random(1));
+      await tester.pumpWidget(MaterialApp(home: ZotBattleScreen(appState: state, sound: SoundService(state), battle: battle)));
+      await _run(tester, 1.4);
+      final s = tester.state<ZotBattleScreenState>(find.byType(ZotBattleScreen));
+      expect((s.rates[BattleButton.element], s.rates[BattleButton.apple], s.rates[BattleButton.teamA]), (ZotRating.great, ZotRating.great, ZotRating.bad));
+      final places = battleButtons(size).values.toList();
+      for (final (i, r) in places.indexed) {
+        expect(Offset.zero & size, predicate<Rect>((all) => all.contains(r.topLeft) && all.contains(r.bottomRight)));
+        expect(places.skip(i + 1).any(r.overlaps), isFalse);
+      }
+      await tester.tap(_button(BattleButton.apple));
+      await _run(tester, 4);
+      expect(battle.apples, 0);
+      expect(s.rates, isNot(contains(BattleButton.apple)));
+      final before = battle.energy;
+      await tester.tap(_button(BattleButton.trick));
+      await _run(tester, 4);
+      expect((battle.energy, battle.tricks), (before - 1, 1));
+      expect(state.zottel.known, containsAll(['trick:heal', 'rule:thumb']));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('flower, trees and chests on the map', (tester) async {
+    final state = await _open(tester, _sizes.first), save = state.zottel, w = _world(tester).world;
+    w.wilds.clear();
+    save.lead!.health = 0.3;
+    w
+      ..hero = Point(w.area.flower.x - 2, w.area.flower.y)
+      ..tap(w.area.flower.x, w.area.flower.y);
+    await _run(tester, 1.5);
+    expect(save.anyTired, isFalse);
+    expect(w.flowerIn, greaterThan(50));
+    final (x, y, charm) = w.area.chests.first;
+    w
+      ..hero = Point(x + 2, y + 0.2)
+      ..tap(x, y);
+    await _run(tester, 1.5);
+    expect(save.charms, {charm});
+    expect(save.lead!.charm, charm);
+    final tree = w.area.trees.first, apples = save.apples;
+    w
+      ..hero = Point(tree.x + 2, tree.y + 0.8)
+      ..tap(tree.x + 0.4, tree.y + 0.6);
+    await _run(tester, 1.5);
+    expect(save.apples, greaterThan(apples));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('beating the stump opens the way and stays saved', (tester) async {
     final state = await _open(tester, _sizes.first), save = state.zottel;
     for (final m in save.mons.values) {
@@ -180,12 +307,12 @@ void main() {
     await _tapWorld(tester, w.area.boss.x, w.area.boss.y - 1);
     await _run(tester, 2.5);
     await _fight(tester);
-    expect(save.stumpWins, 1);
+    expect(save.winsOver(ZotBoss.stump), 1);
     await _run(tester, 1.2);
     await tester.tap(find.byKey(const ValueKey('go_on')));
     await _run(tester, 0.8);
     expect(w.bossWins, 1);
-    expect((ZotSave()..load(save.toJson())).stumpWins, 1);
+    expect((ZotSave()..load(save.toJson())).winsOver(ZotBoss.stump), 1);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -197,7 +324,7 @@ void main() {
     await _tapWorld(tester, w.area.boss.x, w.area.boss.y - 1);
     await _run(tester, 2.5);
     await _fight(tester);
-    expect(save.stumpWins, 0);
+    expect(save.winsOver(ZotBoss.stump), 0);
     await _run(tester, 1.2);
     await tester.tap(find.byKey(const ValueKey('go_on')));
     await _run(tester, 0.8);
