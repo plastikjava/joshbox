@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../../core/app_state.dart';
 import '../../../core/app_theme.dart';
@@ -6,11 +7,27 @@ import '../models/breaker_levels.dart';
 import '../models/breaker_types.dart';
 import 'breaker_game_screen.dart';
 
-class BreakerLevelMapScreen extends StatelessWidget {
+class BreakerLevelMapScreen extends StatefulWidget {
   final AppState appState;
   final SoundService sound;
 
   const BreakerLevelMapScreen({super.key, required this.appState, required this.sound});
+
+  @override
+  State<BreakerLevelMapScreen> createState() => _BreakerLevelMapScreenState();
+}
+
+class _BreakerLevelMapScreenState extends State<BreakerLevelMapScreen> {
+  ScrollController? _scroll;
+
+  AppState get appState => widget.appState;
+  SoundService get sound => widget.sound;
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +81,7 @@ class BreakerLevelMapScreen extends StatelessWidget {
                               style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900),
                             ),
                             Text(
-                              'Skin: ${skin.label} · ${appState.totalBreakerStars}/75 Sterne',
+                              'Skin: ${skin.label} · ${appState.totalBreakerStars}/${BreakerLevels.all.length * 3} Sterne',
                               style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
                             ),
                           ],
@@ -113,37 +130,50 @@ class BreakerLevelMapScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 18),
                     Expanded(
-                      child: GridView.builder(
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 5,
-                          crossAxisSpacing: 14,
-                          mainAxisSpacing: 14,
-                          childAspectRatio: 1.45,
-                        ),
-                        itemCount: BreakerLevels.all.length,
-                        itemBuilder: (context, index) {
-                          final lvl = BreakerLevels.all[index];
-                          final prog = appState.breakerLevelProgress(lvl.number);
-                          final unlocked = lvl.number <= highest;
-                          return _BreakerLevelTile(
-                            level: lvl,
-                            stars: prog.stars,
-                            unlocked: unlocked,
-                            accent: lvl.isBoss ? AppColors.neonPink : skin.primary,
-                            onTap: unlocked
-                                ? () {
-                                    sound.playTap();
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => BreakerGameScreen(
-                                          appState: appState,
-                                          sound: sound,
-                                          level: lvl,
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                : () => sound.playInvalid(),
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          // Opens at the row with the current level
+                          final row = (box.maxWidth - 4 * 14) / 5 / 1.45 + 14;
+                          final controller = _scroll ??= ScrollController(
+                            initialScrollOffset: min(
+                              max(0, (highest - 1) ~/ 5 - 1) * row,
+                              max(0.0, (BreakerLevels.all.length / 5).ceil() * row - 14 - box.maxHeight),
+                            ),
+                          );
+                          return GridView.builder(
+                            controller: controller,
+                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 5,
+                              crossAxisSpacing: 14,
+                              mainAxisSpacing: 14,
+                              childAspectRatio: 1.45,
+                            ),
+                            itemCount: BreakerLevels.all.length,
+                            itemBuilder: (context, index) {
+                              final lvl = BreakerLevels.all[index];
+                              final prog = appState.breakerLevelProgress(lvl.number);
+                              final unlocked = lvl.number <= highest;
+                              return _BreakerLevelTile(
+                                level: lvl,
+                                stars: prog.stars,
+                                unlocked: unlocked,
+                                accent: lvl.isBoss ? AppColors.neonPink : skin.primary,
+                                onTap: unlocked
+                                    ? () {
+                                        sound.playTap();
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => BreakerGameScreen(
+                                              appState: appState,
+                                              sound: sound,
+                                              level: lvl,
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    : () => sound.playInvalid(),
+                              );
+                            },
                           );
                         },
                       ),

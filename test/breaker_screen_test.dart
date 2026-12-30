@@ -6,6 +6,7 @@ import 'package:joshbox/games/neon_breaker/logic/breaker_engine.dart';
 import 'package:joshbox/games/neon_breaker/models/breaker_levels.dart';
 import 'package:joshbox/games/neon_breaker/rendering/breaker_painter.dart';
 import 'package:joshbox/games/neon_breaker/ui/breaker_game_screen.dart';
+import 'package:joshbox/games/neon_breaker/ui/breaker_level_map.dart';
 
 void main() {
   testWidgets('game runs, HUD follows the engine and pause stops the game', (tester) async {
@@ -46,4 +47,26 @@ void main() {
     expect(painter().time, greaterThan(frozen));
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final size in const [Size(1280, 800), Size(880, 400)]) {
+    testWidgets('the map opens at the current level at $size', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final state = AppState();
+      await tester.pumpWidget(MaterialApp(home: BreakerLevelMapScreen(appState: state, sound: SoundService(state))));
+      expect(find.text('1').hitTestable(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      state.recordBreakerResult(36, 3, 1000);
+      expect(state.breakerHighestUnlocked, 37);
+      await tester.pumpWidget(MaterialApp(home: BreakerLevelMapScreen(appState: state, sound: SoundService(state))));
+      await tester.tap(find.text('37'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(BreakerGameScreen), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      state.recordBreakerResult(50, 3, 1000);
+      expect(state.breakerHighestUnlocked, 50);
+    });
+  }
 }

@@ -83,5 +83,93 @@ void main() {
       expect(eng.won, isTrue);
       expect(events.any((e) => e.type == BreakerEventType.win), isTrue);
     });
+
+    BreakerEngine hitTwice(BreakerDifficulty difficulty) {
+      final eng = BreakerEngine(BreakerLevels.all[4], difficulty, rng: Random(6));
+      final full = eng.currentPaddleW;
+      void shoot() => eng.hazards.add(BossHazard(x: eng.paddleX, y: BreakerEngine.paddleY - 20));
+      shoot();
+      expect(eng.update(0.02).any((e) => e.type == BreakerEventType.paddleZap), isTrue);
+      expect(eng.currentPaddleW, lessThan(full * 0.7));
+      expect(eng.lives, eng.config.startLives);
+      shoot(); // right after the first one: does not count
+      eng.update(0.02);
+      expect(eng.lives, eng.config.startLives);
+      for (var i = 0; i < 60; i++) {
+        eng.update(0.02);
+      }
+      shoot();
+      eng.update(0.02);
+      return eng;
+    }
+
+    test('boss shots shrink the paddle, the second one costs a heart', () {
+      final eng = hitTwice(BreakerDifficulty.normal);
+      expect(eng.lives, eng.config.startLives - 1);
+      for (var i = 0; i < 350; i++) {
+        eng.update(0.02);
+      }
+      expect(eng.zapTimer, 0);
+      expect(eng.currentPaddleW, eng.config.paddleWidth);
+    });
+
+    test('on easy, boss shots never cost a heart', () {
+      final eng = hitTwice(BreakerDifficulty.easy);
+      expect(eng.lives, eng.config.startLives);
+      expect(eng.zapTimer, greaterThan(0));
+    });
+
+    test('the last heart can be lost to a boss shot', () {
+      final eng = BreakerEngine(BreakerLevels.all[4], BreakerDifficulty.normal, rng: Random(7));
+      eng.lives = 1;
+      eng.zapTimer = 3;
+      eng.hazards.add(BossHazard(x: eng.paddleX, y: BreakerEngine.paddleY - 20));
+      expect(eng.update(0.02).any((e) => e.type == BreakerEventType.fail), isTrue);
+      expect(eng.failed, isTrue);
+    });
+
+    test('all levels are well formed and every brick can be reached', () {
+      expect(BreakerLevels.all, hasLength(50));
+      for (final (i, level) in BreakerLevels.all.indexed) {
+        expect(level.number, i + 1);
+        expect(level.isBoss, level.number % 5 == 0);
+        expect(level.starThresholds[0] < level.starThresholds[1] && level.starThresholds[1] < level.starThresholds[2], isTrue);
+        final rows = level.layout;
+        expect(rows.length, lessThanOrEqualTo(8));
+        expect(rows.every((r) => r.length == 11), isTrue, reason: 'level ${level.number}');
+        // Walk from below through everything but metal
+        final seen = <(int, int)>{};
+        final open = [for (var c = 0; c < 11; c++) (rows.length, c)];
+        while (open.isNotEmpty) {
+          final (r, c) = open.removeLast();
+          if (r < 0 || r > rows.length || c < 0 || c > 10 || (r < rows.length && rows[r][c] == 'M') || !seen.add((r, c))) continue;
+          open.addAll([(r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)]);
+        }
+        for (var r = 0; r < rows.length; r++) {
+          for (var c = 0; c < 11; c++) {
+            if (rows[r][c] != '.' && rows[r][c] != 'M') expect(seen, contains((r, c)), reason: 'level ${level.number}');
+          }
+        }
+      }
+    });
+
+    test('every level can be won by following the ball', () {
+      for (final level in BreakerLevels.all) {
+        var won = false;
+        for (var seed = 0; seed < 5 && !won; seed++) {
+          final rng = Random(seed);
+          final eng = BreakerEngine(level, BreakerDifficulty.easy, rng: Random(seed));
+          var offset = 0.0;
+          for (var t = 0; t < 60 * 420 && !eng.won && !eng.failed; t++) {
+            if (t % 45 == 0) offset = (rng.nextDouble() - 0.5) * eng.currentPaddleW * 0.85;
+            if (eng.hasDockedBall && t % 30 == 0) eng.launchDockedBalls();
+            if (eng.balls.isNotEmpty) eng.setPaddleTarget(eng.balls.reduce((a, b) => a.y > b.y ? a : b).x + offset);
+            eng.update(1 / 60);
+          }
+          won = eng.won;
+        }
+        expect(won, isTrue, reason: 'level ${level.number}');
+      }
+    });
   });
 }

@@ -101,6 +101,7 @@ class _BreakerGameScreenState extends State<BreakerGameScreen>
           _engine.laserTimer.ceil(),
           _engine.magnetTimer.ceil(),
           _engine.slowTimer.ceil(),
+          _engine.zapTimer.ceil(),
         ),
         _showWin,
         _showFail,
@@ -150,6 +151,13 @@ class _BreakerGameScreenState extends State<BreakerGameScreen>
       case BreakerEventType.bossHit:
         widget.sound.playBrick(5);
         widget.sound.hapticMedium();
+        break;
+      case BreakerEventType.bossShot:
+        widget.sound.playLaser();
+        break;
+      case BreakerEventType.paddleZap:
+        widget.sound.playExplosion();
+        widget.sound.hapticHeavy();
         break;
       case BreakerEventType.win:
         final stars = max(1, _engine.currentStars());
@@ -237,6 +245,8 @@ class _BreakerGameScreenState extends State<BreakerGameScreen>
                               scrollDirection: Axis.horizontal,
                               child: Row(
                                 children: [
+                                  if (_engine.zapTimer > 0)
+                                    _PowerPill('💥 ${_engine.zapTimer.ceil()}s', const Color(0xFFFF5252)),
                                   if (_engine.shieldActive) _PowerPill('🛡 Schild', AppColors.neonCyan),
                                   if (_engine.wideTimer > 0)
                                     _PowerPill('↔ ${_engine.wideTimer.ceil()}s', AppColors.neonGreen),
@@ -553,7 +563,7 @@ class _BreakerGameScreenState extends State<BreakerGameScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Alle Bälle weg!',
+                'Alle Herzen weg!',
                 style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900),
               ),
               const SizedBox(height: 10),

@@ -129,9 +129,10 @@ class BreakerParticle {
 class BossHazard {
   double x;
   double y;
+  final double vx;
   final double vy;
   final double radius;
-  BossHazard({required this.x, required this.y, this.vy = 155, this.radius = 11});
+  BossHazard({required this.x, required this.y, this.vx = 0, this.vy = 155, this.radius = 13});
 }
 
 class BreakerBoss {
@@ -162,6 +163,9 @@ class BreakerLevel {
   final String title;
   final bool isBoss;
   final int bossHp;
+
+  /// Shots the boss fires at once.
+  final int bossShots;
   final List<String> layout; // 11 cols per row
   final List<int> starThresholds;
 
@@ -170,6 +174,7 @@ class BreakerLevel {
     required this.title,
     this.isBoss = false,
     this.bossHp = 0,
+    this.bossShots = 1,
     required this.layout,
     required this.starThresholds,
   });
@@ -186,6 +191,8 @@ enum BreakerEventType {
   shieldSave,
   loseBall,
   bossHit,
+  bossShot,
+  paddleZap,
   win,
   fail,
 }

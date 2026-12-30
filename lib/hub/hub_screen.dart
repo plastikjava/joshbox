@@ -81,8 +81,8 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
         previewBuilder: (size) => _BreakerPreview(size: size),
         screenBuilder: (_, state, sound) => BreakerLevelMapScreen(appState: state, sound: sound),
         starsEarned: (state) => state.totalBreakerStars,
-        maxStars: 75,
-        progressBadge: (state) => 'Level ${state.breakerHighestUnlocked}/25',
+        maxStars: 150,
+        progressBadge: (state) => 'Level ${state.breakerHighestUnlocked}/50',
       ),
       GameModule(
         id: 'meowdoku',

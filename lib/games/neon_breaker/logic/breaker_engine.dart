@@ -41,6 +41,10 @@ class BreakerEngine {
   double laserTimer = 0;
   double magnetTimer = 0;
   double slowTimer = 0;
+
+  /// The paddle was hit by a boss and is small for this long.
+  double zapTimer = 0;
+  double _zapPause = 0; // no second hit right after the first one
   bool shieldActive = false;
 
   double _laserFireCooldown = 0;
@@ -56,8 +60,11 @@ class BreakerEngine {
     reset();
   }
 
-  double get currentPaddleW =>
-      wideTimer > 0 ? min(320.0, config.paddleWidth * 1.48) : config.paddleWidth;
+  static const double zapTime = 4.5;
+
+  double get currentPaddleW => wideTimer > 0
+      ? min(320.0, config.paddleWidth * 1.48)
+      : config.paddleWidth * (zapTimer > 0 ? 0.6 : 1);
 
   double get currentBallSpeed =>
       slowTimer > 0 ? config.ballSpeed * 0.68 : config.ballSpeed;
@@ -96,6 +103,8 @@ class BreakerEngine {
     laserTimer = 0;
     magnetTimer = 0;
     slowTimer = 0;
+    zapTimer = 0;
+    _zapPause = 0;
     shieldActive = config.startWithShield;
     _laserFireCooldown = 0;
     _nextBrickId = 1;
@@ -246,6 +255,8 @@ class BreakerEngine {
     }
     if (magnetTimer > 0) magnetTimer = max(0, magnetTimer - dt);
     if (slowTimer > 0) slowTimer = max(0, slowTimer - dt);
+    if (zapTimer > 0) zapTimer = max(0, zapTimer - dt);
+    if (_zapPause > 0) _zapPause = max(0, _zapPause - dt);
 
     // Screen shake decay
     if (shakeMag > 0.1) {
@@ -267,7 +278,7 @@ class BreakerEngine {
       }
     }
 
-    // Boss patrol & gentle sparks
+    // Boss patrol & shots
     if (boss != null && boss!.alive) {
       final b = boss!;
       b.x += b.vx * dt;
@@ -283,25 +294,30 @@ class BreakerEngine {
       b.fireCooldown -= dt;
       if (b.fireCooldown <= 0 && !hasDockedBall) {
         b.fireCooldown = difficulty == BreakerDifficulty.easy ? 4.4 : (difficulty == BreakerDifficulty.normal ? 3.4 : 2.6);
-        hazards.add(BossHazard(x: b.x, y: b.y + b.h / 2));
+        // Several shots spread out, followed by a longer break
+        if (level.bossShots > 1) b.fireCooldown += 2;
+        for (var i = 0; i < level.bossShots; i++) {
+          final side = i - (level.bossShots - 1) / 2;
+          hazards.add(BossHazard(x: b.x + side * 46, y: b.y + b.h / 2, vx: side * 95));
+        }
+        events.add(const BreakerEvent(BreakerEventType.bossShot));
       }
     }
 
-    // Boss hazards (if they hit paddle, they only gently shrink wideTimer or give knock spark — never unfair instant death!)
+    // Boss shots: better dodge them
     for (var i = hazards.length - 1; i >= 0; i--) {
       final h = hazards[i];
+      h.x += h.vx * dt;
       h.y += h.vy * dt;
-      if (h.y > worldH + 20) {
+      if (h.y > worldH + 20 || h.x < 12 || h.x > worldW - 12) {
         hazards.removeAt(i);
         continue;
       }
       if ((h.y + h.radius >= paddleY - paddleH / 2 && h.y - h.radius <= paddleY + paddleH / 2) &&
           (h.x - paddleX).abs() <= halfW + h.radius) {
         hazards.removeAt(i);
-        // Gentle feedback: slight shake & shield absorb or score bounce
-        shakeMag = max(shakeMag, 4);
-        _spawnParticles(h.x, h.y, 0xFFFF9800, 8);
-        if (wideTimer > 0) wideTimer = max(0, wideTimer - 3.0);
+        _hitPaddle(h.x, h.y);
+        if (failed) return events;
       }
     }
 
@@ -459,6 +475,7 @@ class BreakerEngine {
         failed = true;
         events.add(const BreakerEvent(BreakerEventType.fail));
       } else {
+        hazards.clear();
         _spawnDockedBall();
         if (difficulty == BreakerDifficulty.easy) shieldActive = true;
       }
@@ -540,6 +557,30 @@ class BreakerEngine {
       }
     }
     return true;
+  }
+
+  /// A shot takes the wide paddle away, then makes the paddle small. While it
+  /// is small the next hit costs a heart, except on the easy difficulty.
+  void _hitPaddle(double x, double y) {
+    _spawnParticles(x, y, 0xFFFF9800, 18);
+    if (_zapPause > 0) return;
+    _zapPause = 1;
+    shakeMag = max(shakeMag, 9);
+    events.add(const BreakerEvent(BreakerEventType.paddleZap));
+    if (wideTimer > 0) {
+      wideTimer = 0;
+      return;
+    }
+    if (zapTimer > 0 && difficulty != BreakerDifficulty.easy) {
+      lives--;
+      _spawnParticles(x, y, 0xFFFF4D6D, 24);
+      if (lives <= 0) {
+        failed = true;
+        events.add(const BreakerEvent(BreakerEventType.fail));
+        return;
+      }
+    }
+    zapTimer = zapTime;
   }
 
   void _damageBoss() {

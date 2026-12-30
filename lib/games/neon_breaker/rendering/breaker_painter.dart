@@ -562,6 +562,28 @@ class BreakerPainter extends CustomPainter {
         ..strokeWidth = 1.6,
     );
 
+    // Hit by a boss: red flicker and sparks as long as the paddle is small
+    if (engine.zapTimer > 0) {
+      canvas.drawRRect(rrect, Paint()..color = const Color(0xFFFF3B3B).withValues(alpha: 0.35 + 0.25 * sin(time * 22)));
+      final seed = (time * 18).floor();
+      for (var i = 0; i < 4; i++) {
+        final start = Offset(rect.left + w * ((seed * 0.37 + i * 0.27) % 1), rect.top + 2);
+        final spark = Path()
+          ..moveTo(start.dx, start.dy)
+          ..relativeLineTo(-7, -9)
+          ..relativeLineTo(12, -4)
+          ..relativeLineTo(-6, -11);
+        canvas.drawPath(
+          spark,
+          Paint()
+            ..color = i.isEven ? const Color(0xFFFFF176) : const Color(0xFFFF9800)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..strokeJoin = StrokeJoin.round,
+        );
+      }
+    }
+
     // Twin Laser Cannons
     if (engine.laserTimer > 0) {
       for (final xPos in [rect.left + 16, rect.right - 16]) {
@@ -598,7 +620,18 @@ class BreakerPainter extends CustomPainter {
     }
   }
 
+  /// Frame colour and body of the later bosses.
+  static const List<(Color, Color, Color)> _bossLooks = [
+    (AppColors.neonPink, Color(0xFF5D4AB8), Color(0xFF2A1E66)),
+    (Color(0xFF42F58D), Color(0xFF2F8F6B), Color(0xFF0F4036)),
+    (Color(0xFF2CF5FF), Color(0xFF3B7FC4), Color(0xFF143A66)),
+    (Color(0xFFFFD147), Color(0xFFB8862F), Color(0xFF5C3A10)),
+    (Color(0xFFB36BFF), Color(0xFF7A3FB8), Color(0xFF35135C)),
+    (Color(0xFFFF5E2E), Color(0xFFB83A3A), Color(0xFF4F1020)),
+  ];
+
   void _drawBoss(Canvas canvas, BreakerBoss boss) {
+    final (glow, bodyTop, bodyMid) = _bossLooks[max(0, engine.level.number ~/ 5 - 5) % _bossLooks.length];
     final hover = sin(time * 3.5) * 4;
     final bc = Offset(boss.x, boss.y + hover);
     final rect = Rect.fromCenter(center: bc, width: boss.w, height: boss.h);
@@ -630,7 +663,7 @@ class BreakerPainter extends CustomPainter {
       rect.inflate(22),
       Paint()
         ..shader = RadialGradient(
-          colors: [(flash ? Colors.white : AppColors.neonPink).withValues(alpha: 0.36), Colors.transparent],
+          colors: [(flash ? Colors.white : glow).withValues(alpha: 0.36), Colors.transparent],
         ).createShader(rect.inflate(22)),
     );
 
@@ -675,13 +708,13 @@ class BreakerPainter extends CustomPainter {
           end: Alignment.bottomCenter,
           colors: flash
               ? [Colors.white, Colors.white]
-              : [const Color(0xFF5D4AB8), const Color(0xFF2A1E66), const Color(0xFF151038)],
+              : [bodyTop, bodyMid, const Color(0xFF151038)],
         ).createShader(rect),
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(rect, const Radius.circular(22)),
       Paint()
-        ..color = AppColors.neonPink
+        ..color = glow
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3.2,
     );
@@ -692,6 +725,18 @@ class BreakerPainter extends CustomPainter {
       RRect.fromRectAndRadius(visor, const Radius.circular(12)),
       Paint()..color = const Color(0xFF070A1C),
     );
+
+    // Horns for the later bosses
+    if (engine.level.number > 25) {
+      for (final side in const [-1.0, 1.0]) {
+        final horn = Path()
+          ..moveTo(bc.dx + side * 14, rect.top + 3)
+          ..lineTo(bc.dx + side * 24, rect.top - 20)
+          ..lineTo(bc.dx + side * 34, rect.top + 3)
+          ..close();
+        canvas.drawPath(horn, Paint()..color = glow);
+      }
+    }
 
     // Expressive eyes tracking first ball
     final target = engine.balls.isNotEmpty ? Offset(engine.balls.first.x, engine.balls.first.y) : Offset(bc.dx, 420);

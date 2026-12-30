@@ -167,12 +167,12 @@ class AppState extends ChangeNotifier {
   }
 
   int get breakerHighestUnlocked {
-    if (_allLevelsUnlocked) return 25;
+    if (_allLevelsUnlocked) return 50;
     var maxDone = 0;
     for (final e in _breakerProgress.entries) {
       if (e.value.stars > 0 && e.key > maxDone) maxDone = e.key;
     }
-    return (maxDone + 1).clamp(1, 25);
+    return (maxDone + 1).clamp(1, 50);
   }
 
   int get meowHighestUnlocked {

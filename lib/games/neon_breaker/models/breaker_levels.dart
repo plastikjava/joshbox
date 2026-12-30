@@ -328,7 +328,7 @@ class BreakerLevels {
             '..V..V..V..',
           ],
         ),
-        // 25: FINAL BOSS
+        // 25: BOSS 5
         const BreakerLevel(
           number: 25,
           title: 'End-Boss: Omega',
@@ -341,6 +341,384 @@ class BreakerLevels {
             '...........',
             '.?T.BBB.T?.',
             '.M.A.?.A.M.',
+          ],
+        ),
+        // 26
+        const BreakerLevel(
+          number: 26,
+          title: 'Ufo',
+          starThresholds: [2100, 3600, 4700],
+          layout: [
+            '....222....',
+            '...22222...',
+            '..2?222?2..',
+            '.AAAAAAAAA.',
+            '..4.4T4.4..',
+            '...V...V...',
+          ],
+        ),
+        // 27
+        const BreakerLevel(
+          number: 27,
+          title: 'Krone',
+          starThresholds: [2900, 4900, 6200],
+          layout: [
+            '4...4.4...4',
+            '44.44?44.44',
+            '44444444444',
+            '4T4A4T4A4T4',
+            '.111111111.',
+            '..A.....A..',
+          ],
+        ),
+        // 28
+        const BreakerLevel(
+          number: 28,
+          title: 'Fisch',
+          starThresholds: [2700, 4600, 5900],
+          layout: [
+            '...2222....',
+            '..222222..2',
+            '.2?2222T222',
+            '.2222222222',
+            '..222T22..2',
+            '...2222....',
+            '.V.......V.',
+          ],
+        ),
+        // 29
+        const BreakerLevel(
+          number: 29,
+          title: 'Pilz',
+          starThresholds: [2500, 4300, 5600],
+          layout: [
+            '...11111...',
+            '..1131311..',
+            '.113111311.',
+            '.111T1T111.',
+            '...A?.?A...',
+            '...AAAAA...',
+          ],
+        ),
+        // 30: BOSS
+        const BreakerLevel(
+          number: 30,
+          title: 'Boss: Krabbo',
+          isBoss: true,
+          bossHp: 32,
+          bossShots: 2,
+          starThresholds: [3000, 4400, 6000],
+          layout: [
+            '...........',
+            '...........',
+            '...........',
+            '.A.?T.T?.A.',
+            '..333.333..',
+          ],
+        ),
+        // 31
+        const BreakerLevel(
+          number: 31,
+          title: 'Schmetterling',
+          starThresholds: [2700, 4500, 5800],
+          layout: [
+            '.55.....55.',
+            '5555.A.5555',
+            '55?55T55?55',
+            '.55T.A.T55.',
+            '.5555.5555.',
+            '..55...55..',
+          ],
+        ),
+        // 32
+        const BreakerLevel(
+          number: 32,
+          title: 'Rennauto',
+          starThresholds: [2600, 4300, 5600],
+          layout: [
+            '...1111....',
+            '..1?1.1?1..',
+            '.1111T11111',
+            '11111111111',
+            '.AA.....AA.',
+            '.AA.....AA.',
+          ],
+        ),
+        // 33
+        const BreakerLevel(
+          number: 33,
+          title: 'Blume',
+          starThresholds: [2400, 4100, 5400],
+          layout: [
+            '...11.11...',
+            '..111.111..',
+            '...1T4T1...',
+            '..111?111..',
+            '...11311...',
+            '.33..3..33.',
+            '..333B333..',
+          ],
+        ),
+        // 34
+        const BreakerLevel(
+          number: 34,
+          title: 'Geist',
+          starThresholds: [2600, 4400, 5700],
+          layout: [
+            '...22222...',
+            '..2222222..',
+            '..2A.2.A2..',
+            '..222?222..',
+            '..2T222T2..',
+            '..2222222..',
+            '..2.2.2.2..',
+          ],
+        ),
+        // 35: BOSS
+        const BreakerLevel(
+          number: 35,
+          title: 'Boss: Frost-Bot',
+          isBoss: true,
+          bossHp: 34,
+          bossShots: 2,
+          starThresholds: [3100, 4700, 6300],
+          layout: [
+            '...........',
+            '...........',
+            '...........',
+            '.M.2?2?2.M.',
+            '.2A2T.T2A2.',
+          ],
+        ),
+        // 36
+        const BreakerLevel(
+          number: 36,
+          title: 'Krebs',
+          starThresholds: [2500, 4200, 5500],
+          layout: [
+            '1.1.....1.1',
+            '.11.....11.',
+            '..1111111..',
+            '.11?1T1?11.',
+            '1.1111111.1',
+            '1..A...A..1',
+            '..V..V..V..',
+          ],
+        ),
+        // 37
+        const BreakerLevel(
+          number: 37,
+          title: 'Haus',
+          starThresholds: [2900, 4900, 6200],
+          layout: [
+            '.....1.....',
+            '...11111...',
+            '..1111111..',
+            '.111T?T111.',
+            '.3A33333A3.',
+            '.333.B.333.',
+            '.333.B.333.',
+          ],
+        ),
+        // 38
+        const BreakerLevel(
+          number: 38,
+          title: 'Anker',
+          starThresholds: [2200, 3800, 4900],
+          layout: [
+            '....444....',
+            '....4?4....',
+            '.....A.....',
+            '..AAAAAAA..',
+            '.....A.....',
+            '2.T..A..T.2',
+            '.222.A.222.',
+            '...22222...',
+          ],
+        ),
+        // 39
+        const BreakerLevel(
+          number: 39,
+          title: 'Drache',
+          starThresholds: [2300, 3900, 5100],
+          layout: [
+            '3......33..',
+            '33....3?33.',
+            '.33..33333.',
+            '..3333T3...',
+            '...3T333...',
+            '..33.33.33.',
+            '.1.V...V.1.',
+          ],
+        ),
+        // 40: BOSS
+        const BreakerLevel(
+          number: 40,
+          title: 'Boss: Gold-Koloss',
+          isBoss: true,
+          bossHp: 36,
+          bossShots: 3,
+          starThresholds: [3300, 4900, 6500],
+          layout: [
+            '...........',
+            '...........',
+            '...........',
+            '.T.4?A?4.T.',
+            '..44.B.44..',
+          ],
+        ),
+        // 41
+        const BreakerLevel(
+          number: 41,
+          title: 'Roboter',
+          starThresholds: [3100, 5300, 6700],
+          layout: [
+            '...A...A...',
+            '..AAAAAAA..',
+            '..A2AAA2A..',
+            '..AAA?AAA..',
+            '.5.TBBBT.5.',
+            '.5.BBBBB.5.',
+            '...3...3...',
+          ],
+        ),
+        // 42
+        const BreakerLevel(
+          number: 42,
+          title: 'Kaktus',
+          starThresholds: [2400, 4100, 5300],
+          layout: [
+            '.....3.....',
+            '.3..333....',
+            '.3..3T3..3.',
+            '.33.333..3.',
+            '..33333.33.',
+            '....3?333..',
+            '....3T3....',
+            '.44444444..',
+          ],
+        ),
+        // 43
+        const BreakerLevel(
+          number: 43,
+          title: 'Schnecke',
+          starThresholds: [3300, 5600, 7100],
+          layout: [
+            '..55555....',
+            '.5AAAAA5...',
+            '.5A?T?A5.2.',
+            '.5AATAA5.22',
+            '.55AAA55222',
+            '.22222222..',
+            '..V..V..V..',
+          ],
+        ),
+        // 44
+        const BreakerLevel(
+          number: 44,
+          title: 'Invasion',
+          starThresholds: [2900, 4900, 6300],
+          layout: [
+            '..3.....3..',
+            '...3...3...',
+            '..3333333..',
+            '.33T333T33.',
+            '33333?33333',
+            '3.3333333.3',
+            '3.3.....3.3',
+            '...33.33...',
+          ],
+        ),
+        // 45: BOSS
+        const BreakerLevel(
+          number: 45,
+          title: 'Boss: Schatten',
+          isBoss: true,
+          bossHp: 38,
+          bossShots: 3,
+          starThresholds: [3400, 5100, 6800],
+          layout: [
+            '...........',
+            '...........',
+            '...........',
+            '.?A.BTB.A?.',
+            '.M.5.5.5.M.',
+          ],
+        ),
+        // 46
+        const BreakerLevel(
+          number: 46,
+          title: 'Katze',
+          starThresholds: [3200, 5500, 7000],
+          layout: [
+            '.4.......4.',
+            '.44.....44.',
+            '.444444444.',
+            '.4A44444A4.',
+            '.444T1T444.',
+            '.44?444?44.',
+            '..4444444..',
+            '..V.V.V.V..',
+          ],
+        ),
+        // 47
+        const BreakerLevel(
+          number: 47,
+          title: 'Schatztruhe',
+          starThresholds: [4300, 7400, 9200],
+          layout: [
+            '..BBBBBBB..',
+            '.B4444444B.',
+            '.BBBB?BBBB.',
+            '.B44T4T44B.',
+            '.B4?444?4B.',
+            '.BBBBBBBBB.',
+          ],
+        ),
+        // 48
+        const BreakerLevel(
+          number: 48,
+          title: 'Vulkan',
+          starThresholds: [3100, 5200, 6600],
+          layout: [
+            '..1.T.1.T..',
+            '....1T1....',
+            '...A1?1A...',
+            '..AA1T1AA..',
+            '.AAA111AAA.',
+            'AAAAA1AAAAA',
+            '.V..V.V..V.',
+          ],
+        ),
+        // 49
+        const BreakerLevel(
+          number: 49,
+          title: 'Galaxie',
+          starThresholds: [2700, 4500, 5800],
+          layout: [
+            '5.T.555.T.5',
+            '..55...55..',
+            '.5?.444.?5.',
+            '.5.44B44.5.',
+            '.5?.444.?5.',
+            '..55...55..',
+            '5.T.555.T.5',
+          ],
+        ),
+        // 50: BOSS
+        const BreakerLevel(
+          number: 50,
+          title: 'Super-Boss: Neon-König',
+          isBoss: true,
+          bossHp: 42,
+          bossShots: 3,
+          starThresholds: [3700, 5500, 7200],
+          layout: [
+            '...........',
+            '...........',
+            '...........',
+            '.?B.T4T.B?.',
+            '.M.A.4.A.M.',
           ],
         ),
       ];
