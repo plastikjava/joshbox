@@ -69,7 +69,7 @@ class BreakerLevels {
           number: 5,
           title: 'Boss: Robo-1',
           isBoss: true,
-          bossHp: 14,
+          bossHp: 10,
           starThresholds: [1500, 2400, 3400],
           layout: [
             '...........',
@@ -140,7 +140,7 @@ class BreakerLevels {
           number: 10,
           title: 'Boss: Blitz-Bot',
           isBoss: true,
-          bossHp: 18,
+          bossHp: 13,
           starThresholds: [1800, 2800, 3900],
           layout: [
             '...........',
@@ -205,7 +205,7 @@ class BreakerLevels {
           number: 15,
           title: 'Boss: Mega-Core',
           isBoss: true,
-          bossHp: 22,
+          bossHp: 15,
           starThresholds: [2100, 3200, 4400],
           layout: [
             '...........',
@@ -268,7 +268,7 @@ class BreakerLevels {
           number: 20,
           title: 'Boss: Titan',
           isBoss: true,
-          bossHp: 26,
+          bossHp: 18,
           starThresholds: [2400, 3600, 5000],
           layout: [
             '...........',
@@ -333,7 +333,7 @@ class BreakerLevels {
           number: 25,
           title: 'End-Boss: Omega',
           isBoss: true,
-          bossHp: 32,
+          bossHp: 21,
           starThresholds: [2800, 4200, 5800],
           layout: [
             '...........',
@@ -405,7 +405,7 @@ class BreakerLevels {
           number: 30,
           title: 'Boss: Krabbo',
           isBoss: true,
-          bossHp: 32,
+          bossHp: 22,
           bossShots: 2,
           starThresholds: [3000, 4400, 6000],
           layout: [
@@ -479,7 +479,7 @@ class BreakerLevels {
           number: 35,
           title: 'Boss: Frost-Bot',
           isBoss: true,
-          bossHp: 34,
+          bossHp: 23,
           bossShots: 2,
           starThresholds: [3100, 4700, 6300],
           layout: [
@@ -556,7 +556,7 @@ class BreakerLevels {
           number: 40,
           title: 'Boss: Gold-Koloss',
           isBoss: true,
-          bossHp: 36,
+          bossHp: 24,
           bossShots: 3,
           starThresholds: [3300, 4900, 6500],
           layout: [
@@ -634,7 +634,7 @@ class BreakerLevels {
           number: 45,
           title: 'Boss: Schatten',
           isBoss: true,
-          bossHp: 38,
+          bossHp: 26,
           bossShots: 3,
           starThresholds: [3400, 5100, 6800],
           layout: [
@@ -710,7 +710,7 @@ class BreakerLevels {
           number: 50,
           title: 'Super-Boss: Neon-König',
           isBoss: true,
-          bossHp: 42,
+          bossHp: 29,
           bossShots: 3,
           starThresholds: [3700, 5500, 7200],
           layout: [

@@ -73,8 +73,7 @@ class GuardStats {
       GuardKind.hedgehog => GuardStats._(
           range: up(1, 2.7, 3.0) + far,
           cooldown: up(1, 0.8, 0.58) / fast,
-          // Cheap and fast, so he gets only one extra damage
-          damage: 1 + min(strong, 1),
+          damage: 1 + strong,
           pierce: up(2, 1, 3),
           shots: up(3, 1, 3),
         ),

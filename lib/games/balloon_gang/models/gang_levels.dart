@@ -12,7 +12,7 @@ class GangLevel {
 
   double get tough => GangLevels.toughness(number);
 
-  double get speed => 1 + 0.38 * tough * GangLevels.roomOf(number, path);
+  double get speed => 1 + 0.2 * tough * GangLevels.roomOf(number, path);
   int get stoneHp => (BalloonKind.stone.hp * (1 + 1.1 * tough)).round();
 
   /// From level 14 to 20 the last rounds of a level get harder and harder.
@@ -22,7 +22,7 @@ class GangLevel {
   /// whole field would be full of finished heroes otherwise.
   double coinsPerPop(int wave) {
     final late = max(0, wave / (waves.length - 1) - 0.4);
-    return (1 - 0.65 * tough) / GangLevels.roomOf(number, path) / (1 + 4 * late * _squeeze);
+    return (1 - 0.65 * tough) / GangLevels.roomOf(number, path) / (1 + 0.5 * late * _squeeze);
   }
 
   /// More balloons would otherwise fill the confetti cannon all the time.
@@ -97,7 +97,7 @@ class GangLevels {
     final progress = w / (9 + n ~/ 4);
     // Total pops of the wave and the strongest balloon in it
     final budget = (7 + 2.4 * n) * (0.65 + 0.5 * strength) * (1 + 0.022 * n * strength) *
-        (1 + toughness(n) * (progress + 5 * max(0, progress - 0.55))) *
+        (1 + toughness(n) * (progress + (n > 20 ? 2 : 4) * max(0, progress - 0.55))) *
         room;
     // Stone balloons wait until there was time to build up a team
     final hardest = n > 9 && progress < 0.5 ? BalloonKind.stone.index - 1 : BalloonKind.stone.index;
@@ -125,8 +125,8 @@ class GangLevels {
         add(weak, 0.3);
         add(strong, 0.35);
       default:
-        // The first round of nothing but stone would be a wall
-        final mixed = n > 9 && progress < 0.75;
+        // A round of nothing but stone would be a wall
+        final mixed = n > 9;
         add(strong, mixed ? 0.45 : 1);
         if (mixed) add(weak, 0.4);
     }

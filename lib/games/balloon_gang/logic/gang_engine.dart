@@ -359,10 +359,6 @@ class GangEngine {
     return best;
   }
 
-  /// Quills only scratch stone, however strong Piks is.
-  int _shotDamage(Shot shot, Balloon b) =>
-      shot.from == GuardKind.hedgehog && b.kind == BalloonKind.stone ? 1 : shot.damage;
-
   void _moveShots() {
     for (final shot in [...shots]) {
       shot.life -= _step;
@@ -395,7 +391,7 @@ class GangEngine {
           if (shot.hit.contains(b) || b.pos.distanceTo(shot.pos) > b.kind.radius + 0.2) continue;
           shot.hit
             ..add(b)
-            ..addAll(_damage(b, _shotDamage(shot, b)));
+            ..addAll(_damage(b, shot.damage));
           shot.pierce--;
         }
       }

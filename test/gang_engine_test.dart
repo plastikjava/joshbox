@@ -154,6 +154,17 @@ void main() {
     expect(e.pops, 4);
   });
 
+  test('the permanent levels of Piks pay off, even all alone', () {
+    int wins(GangLevel level, int guardLevel) => [
+          for (var seed = 1; seed <= 6; seed++)
+            if (_play(level, Loadout(guards: {GuardKind.hedgehog: guardLevel}), seed).phase == GangPhase.won) seed,
+        ].length;
+    for (final level in GangLevels.all.skip(15)) {
+      expect(wins(level, 10), greaterThanOrEqualTo(2), reason: 'level ${level.number}');
+      expect(wins(level, 1), 0, reason: 'level ${level.number}');
+    }
+  });
+
   test('the nuts of Egon roll towards the balloons', () {
     final e = GangEngine(GangLevels.all.first, const Loadout(guards: {GuardKind.squirrel: 1}));
     e.coins = 10000;
