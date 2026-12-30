@@ -80,8 +80,9 @@ class GangTeamScreen extends StatelessWidget {
                         child: LayoutBuilder(
                           builder: (context, box) {
                             final height = ((box.maxHeight - 52) / 4).clamp(158.0, 230.0);
-                            const columns = 3;
+                            final columns = box.maxWidth >= 1000 ? 4 : 3;
                             final guards = [for (final k in GuardKind.values) _guard(k)];
+                            final width = (box.maxWidth - 10 * (columns - 1)) / columns;
                             return ListView(
                               padding: const EdgeInsets.only(bottom: 12),
                               children: [
@@ -94,11 +95,12 @@ class GangTeamScreen extends StatelessWidget {
                                     child: SizedBox(
                                       height: height,
                                       child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
                                         crossAxisAlignment: CrossAxisAlignment.stretch,
                                         children: [
                                           for (final (i, card) in row.indexed) ...[
                                             if (i > 0) const SizedBox(width: 10),
-                                            Expanded(child: card),
+                                            SizedBox(width: width, child: card),
                                           ],
                                         ],
                                       ),

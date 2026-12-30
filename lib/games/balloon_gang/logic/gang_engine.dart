@@ -5,7 +5,7 @@ import 'gang_track.dart';
 
 enum GangPhase { build, wave, won, lost }
 
-enum GangEventKind { pop, crack, shoot, boom, frost, water, zap, egg, leak, waveDone, confetti, won, lost }
+enum GangEventKind { pop, crack, shoot, boom, frost, water, zap, bite, egg, leak, waveDone, confetti, won, lost }
 
 /// Something that happened and wants a sound or an effect.
 class GangEvent {
@@ -32,6 +32,10 @@ class Balloon {
 
   /// Can be washed back again from here on, so that every balloon gets on.
   double pushFrom = 0;
+  /// Damage that still crumbles off after a bite.
+  int gnawLeft = 0;
+  double _gnawWait = 0;
+  bool bitten = false;
   Point<double> pos;
   Balloon(this.kind, this.hp, this.distance, this.pos) : maxHp = hp;
 
@@ -51,6 +55,10 @@ class Guard {
   double wait = 0;
   double aim = 0; // direction of the last shot
   double sinceShot = 10;
+
+  /// Balloons Pinky jumps to, one after the other, before she returns.
+  List<Balloon> prey = const [];
+  int bites = 0;
   GuardStats stats;
   Guard(this.kind, this.pos, this.level)
       : spent = kind.cost,
@@ -89,6 +97,8 @@ class GangEngine {
   static const double _step = 1 / 60;
   static const double trackHalf = 0.5;
   static const double guardRadius = 0.5;
+  /// Pinky needs [leapTime] for a jump and nibbles for [nibbleTime].
+  static const double leapTime = 0.1, nibbleTime = 0.08;
   static const double rollSpeed = 4.5, rollTime = 1.3;
 
   final GangLevel level;
@@ -241,7 +251,20 @@ class GangEngine {
       return;
     }
 
+    for (final b in [...balloons]) {
+      if (b.gnawLeft <= 0) continue;
+      b._gnawWait -= _step;
+      if (b._gnawWait > 0) continue;
+      b._gnawWait = 0.2;
+      final bit = max(1, (b.gnawLeft * 0.2).round());
+      b.gnawLeft -= bit;
+      _damage(b, bit);
+    }
+
     for (final g in guards) {
+      if (g.bites < g.prey.length && g.sinceShot >= leapTime + g.bites * (leapTime + nibbleTime)) {
+        _bite(g, g.prey[g.bites++]);
+      }
       g.wait -= _step;
       if (g.wait <= 0) _act(g);
     }
@@ -298,6 +321,18 @@ class GangEngine {
       return;
     }
 
+    if (g.kind == GuardKind.rat) {
+      g.aim = atan2(target.pos.y - g.pos.y, target.pos.x - g.pos.x);
+      final others = _within(g.pos, s.range).where((b) => b != target).toList()
+        ..sort((a, b) {
+          final byTaste = _taste(b).compareTo(_taste(a));
+          return byTaste != 0 ? byTaste : b.distance.compareTo(a.distance);
+        });
+      g.prey = [target, ...others.take(s.shots - 1)];
+      g.bites = 0;
+      return;
+    }
+
     if (g.kind == GuardKind.sheep) {
       g.aim = atan2(target.pos.y - g.pos.y, target.pos.x - g.pos.x);
       final hit = [target];
@@ -344,6 +379,28 @@ class GangEngine {
     }
   }
 
+  /// What Pinky likes best: fresh stone, then blimps, then everything else.
+  static int _taste(Balloon b) => switch (b.kind) {
+        BalloonKind.stone => b.gnawLeft < b.hp ? 3 : 1,
+        BalloonKind.blimp => 2,
+        _ => 0,
+      };
+
+  void _bite(Guard g, Balloon b) {
+    if (!balloons.contains(b)) return;
+    _emit(GangEvent(GangEventKind.bite, b.pos, balloon: b.kind, guard: g.kind, tier: g.tier));
+    if (b.kind != BalloonKind.stone && b.kind != BalloonKind.blimp) {
+      _damage(b, g.stats.damage);
+      return;
+    }
+    final now = (g.stats.gnaw / 3).ceil();
+    b
+      ..bitten = true
+      ..gnawLeft += g.stats.gnaw - now
+      .._gnawWait = 0.2;
+    _damage(b, now);
+  }
+
   List<Balloon> _within(Point<double> p, double range) =>
       [for (final b in balloons) if (b.pos.distanceTo(p) <= range + b.kind.radius * 0.6) b];
 
@@ -351,9 +408,13 @@ class GangEngine {
     Balloon? best;
     for (final b in _within(g.pos, g.stats.range)) {
       if (b.pos.x < -0.3 || b.pos.x > width + 0.3 || b.pos.y < -0.3 || b.pos.y > height + 0.3) continue;
-      // Ula takes the strongest balloon, everybody else the first one.
+      // Ula takes the strongest balloon, Pinky likes stone, everybody else the first one.
       final better = best == null ||
-          (g.kind == GuardKind.owl && b.kind != best.kind ? b.kind.index > best.kind.index : b.distance > best.distance);
+          switch (g.kind) {
+            GuardKind.owl when b.kind != best.kind => b.kind.index > best.kind.index,
+            GuardKind.rat when _taste(b) != _taste(best) => _taste(b) > _taste(best),
+            _ => b.distance > best.distance,
+          };
       if (better) best = b;
     }
     return best;
@@ -421,6 +482,10 @@ class GangEngine {
       _emit(GangEvent(GangEventKind.pop, b.pos, balloon: popped, size: popped.radius));
       switch (popped) {
         case BalloonKind.red:
+          balloons.remove(b);
+          return const [];
+        case BalloonKind.stone when b.bitten:
+          // Eaten up, nothing comes out
           balloons.remove(b);
           return const [];
         case BalloonKind.stone:

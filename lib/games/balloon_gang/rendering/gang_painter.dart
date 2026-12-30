@@ -43,15 +43,21 @@ class GangPainter extends CustomPainter {
     final end = Offset(e.track.end.x, e.track.end.y);
     drawCake(canvas, end, 0.92, time: time, bites: 1 - e.hearts / e.loadout.startHearts);
 
-    for (final g in [...e.guards]..sort((a, b) => a.pos.y.compareTo(b.pos.y))) {
+    void hero(Guard g) {
       // A happy jump after placing and upgrading
       final since = time - (scene.changed[g] ?? -9);
       final hop = since < 0.6 ? sin(since / 0.6 * pi) : 0.0;
       sprites.guard(
         canvas, g, Offset(g.pos.x, g.pos.y - hop * 0.35), (0.58 + g.tier * 0.025) * (1 + hop * 0.2),
-        attack: g.sinceShot / _attackTime(g.kind),
+        attack: g.sinceShot / _attackTime(g),
         time: time,
+        away: _leap(g),
       );
+    }
+
+    final heroes = [...e.guards]..sort((a, b) => a.pos.y.compareTo(b.pos.y));
+    for (final g in heroes) {
+      if (_leap(g) == null) hero(g);
     }
 
     for (final b in e.balloons) {
@@ -72,10 +78,15 @@ class GangPainter extends CustomPainter {
       );
     }
 
+    // Pinky sits on top of the balloon she gnaws
+    for (final g in heroes) {
+      if (_leap(g) != null) hero(g);
+    }
+
     // Green arrow: there are enough coins to make this hero better
     if (!e.finished) {
       for (final g in e.guards) {
-        if (g.tier >= GuardKind.maxTier || e.coins < g.kind.tierCost(g.tier)) continue;
+        if (g.tier >= GuardKind.maxTier || e.coins < g.kind.tierCost(g.tier) || _leap(g) != null) continue;
         drawUpArrow(canvas, Offset(g.pos.x + 0.55, g.pos.y - 0.5 - 0.07 * sin(time * 5).abs()), 0.21);
       }
     }
@@ -97,7 +108,22 @@ class GangPainter extends CustomPainter {
     canvas.restore();
   }
 
-  static double _attackTime(GuardKind kind) => switch (kind) {
+  /// Where Pinky is during her attack, null while she sits on her stand.
+  static Offset? _leap(Guard g) {
+    if (g.prey.isEmpty || g.sinceShot >= _attackTime(g)) return null;
+    const leg = GangEngine.leapTime, stop = leg + GangEngine.nibbleTime;
+    final i = (g.sinceShot / stop).floor(), t = g.sinceShot - i * stop;
+    // She sits on top of the balloon
+    Offset place(int n) => n < 0 || n >= g.prey.length
+        ? Offset(g.pos.x, g.pos.y)
+        : Offset(g.prey[n].pos.x, g.prey[n].pos.y - g.prey[n].kind.radius * 0.9);
+    if (t >= leg) return place(i) + Offset(sin(t * 90) * 0.05, 0);
+    final k = t / leg;
+    return Offset.lerp(place(i - 1), place(i), k)! - Offset(0, sin(k * pi) * 0.5);
+  }
+
+  static double _attackTime(Guard g) => switch (g.kind) {
+        GuardKind.rat => g.prey.length * (GangEngine.leapTime + GangEngine.nibbleTime) + GangEngine.leapTime,
         GuardKind.chicken => 0.9,
         GuardKind.penguin => 0.6,
         GuardKind.hedgehog => 0.32,

@@ -23,6 +23,8 @@ void drawGuard(
   double attack = 0,
   double time = 0,
   bool lookLeft = false,
+  bool stand = true,
+  bool body = true,
 }) {
   final hero = _Hero(canvas, tier, time + kind.index * 1.7, attack);
   canvas.save();
@@ -30,7 +32,11 @@ void drawGuard(
   canvas.scale(radius);
 
   glow(canvas, const Offset(0.1, 1.0), 1.15, 0.36, const Color(0x66201038));
-  _stand(canvas, level);
+  if (stand) _stand(canvas, level);
+  if (!body) {
+    canvas.restore();
+    return;
+  }
   if (tier >= GuardKind.maxTier) {
     hero.aura(switch (kind) {
     GuardKind.octopus => const Color(0xFF55F0FF),
@@ -39,6 +45,7 @@ void drawGuard(
     GuardKind.raccoon => const Color(0xFFFF8AD0),
     GuardKind.elephant => const Color(0xFF6BD8FF),
     GuardKind.sheep => const Color(0xFFC9A2FF),
+    GuardKind.rat => const Color(0xFF9DF3FF),
     _ => const Color(0xFFFFE27A),
     });
   }
@@ -63,6 +70,8 @@ void drawGuard(
       hero.owl();
     case GuardKind.squirrel:
       hero.squirrel();
+    case GuardKind.rat:
+      hero.rat();
     case GuardKind.elephant:
       hero.elephant();
     case GuardKind.sheep:
@@ -95,6 +104,21 @@ void drawNut(Canvas canvas, int tier) {
   );
   canvas.drawLine(const Offset(0, -0.92), const Offset(0.14, -1.2), line(const Color(0xFF5A3418), 0.2));
   shine(canvas, -0.36, 0.1, 0.2, 0.12);
+}
+
+/// Two big front teeth, hanging down from the origin, about 1 high.
+void drawTeeth(Canvas canvas, int tier) {
+  final c = tier >= 3 ? const Color(0xFF8DEBFF) : (tier == 2 ? const Color(0xFFB9CCE4) : Colors.white);
+  for (final left in const [-0.46, 0.02]) {
+    final tooth = RRect.fromRectAndCorners(
+      Rect.fromLTWH(left, 0, 0.44, 1),
+      bottomLeft: const Radius.circular(0.14),
+      bottomRight: const Radius.circular(0.14),
+    );
+    canvas.drawRRect(tooth, line(kGangInk, 0.2));
+    canvas.drawRRect(tooth, fill(c));
+    if (tier >= 2) canvas.drawLine(Offset(left + 0.12, 0.65), Offset(left + 0.32, 0.2), line(Colors.white, 0.1));
+  }
 }
 
 /// The stand shows the permanent level: wood, silver, gold.
@@ -831,5 +855,75 @@ class _Hero {
         at(canvas, 0.5, -0.3, () => drawNut(canvas, tier), sx: 0.24 + tier * 0.035);
       }
     }, turn: 0.2 - punch * 1.5);
+  }
+
+  // --- Pinky: leaps onto the balloon and gnaws --------------------------------
+
+  void rat() {
+    const fur = Color(0xFFF2A3C4), skin = Color(0xFFFFC4D2), cream = Color(0xFFFFEFF4);
+    // Mouth opens and shuts quickly while gnawing
+    final chomp = attack <= 0 || attack >= 1 ? 0.0 : sin(attack * pi * 5).abs();
+
+    final wag = sin(time * 3) * 0.12 - punch * 0.3;
+    final tail = Path()
+      ..moveTo(-0.3, 0.74)
+      ..cubicTo(-0.95, 0.95, -1.25, 0.3 + wag, -0.88, -0.05 + wag)
+      ..quadraticBezierTo(-0.68, -0.28 + wag, -0.95, -0.5 + wag);
+    canvas.drawPath(tail, line(shade(fur, 0.62), 0.2));
+    canvas.drawPath(tail, line(const Color(0xFFFF86A8), 0.11));
+
+    if (tier >= 3) {
+      // Cape
+      solid(canvas, Path()..moveTo(-0.34, 0.12)..quadraticBezierTo(-0.95 - punch * 0.2, 0.5, -0.8, 0.95)..quadraticBezierTo(0, 0.75, 0.8, 0.95)..quadraticBezierTo(0.95, 0.5, 0.34, 0.12)..close(), const Color(0xFF7A4BE0));
+    }
+    for (final side in const [-1.0, 1.0]) {
+      ball(canvas, side * 0.26, 0.84, 0.23, 0.11, skin);
+    }
+    ball(canvas, 0, 0.42, 0.46, 0.45, fur);
+    ball(canvas, 0, 0.5, 0.29, 0.31, cream, edge: 0);
+
+    // Big round ears
+    for (final side in const [-1.0, 1.0]) {
+      at(canvas, side * 0.56, -0.72, () {
+        ball(canvas, 0, 0, 0.4, 0.42, fur);
+        ball(canvas, 0, 0.03, 0.26, 0.28, const Color(0xFFFF86A8), edge: 0);
+      }, turn: side * (0.06 * sin(time * 3) + punch * 0.25));
+    }
+    ball(canvas, 0, -0.2, 0.66, 0.54, fur);
+
+    // Teeth below the snout, the lower jaw drops while biting
+    if (chomp > 0.05) ball(canvas, 0, 0.26 + chomp * 0.14, 0.23, 0.13 + chomp * 0.1, const Color(0xFF8A2348));
+    at(canvas, 0, 0.13, () => drawTeeth(canvas, tier), sx: 0.36 + chomp * 0.06, sy: 0.3 + tier * 0.02 + chomp * 0.08);
+    for (final side in const [-1.0, 1.0]) {
+      ball(canvas, side * 0.17, 0.06, 0.24, 0.17, cream, edge: 0);
+      for (final dy in const [-0.05, 0.05]) {
+        canvas.drawLine(Offset(side * 0.34, 0.04 + dy), Offset(side * 0.82, dy * 3.2 - 0.02), line(shade(fur, 0.5), 0.03));
+      }
+    }
+    eyes(-0.26, 0.27, 0.18, iris: const Color(0xFF7A3FE0));
+    cheeks(0.02, 0.48);
+    ball(canvas, 0, -0.05, 0.13, 0.1, const Color(0xFFFF4F86), edge: 0.04);
+    shine(canvas, -0.04, -0.08, 0.04, 0.025);
+
+    if (tier == 1) {
+      // Piece of cheese as a hat
+      solid(canvas, polygon(const [Offset(-0.5, -0.6), Offset(0.52, -0.6), Offset(0.52, -0.86), Offset(-0.34, -1.12)]), const Color(0xFFFFCB3D));
+      canvas.drawLine(const Offset(-0.38, -0.82), const Offset(0.5, -0.76), line(const Color(0xFFFFE58C), 0.06));
+      for (final (x, y, r) in const [(-0.2, -0.72, 0.08), (0.14, -0.68, 0.06), (0.3, -0.84, 0.07), (-0.06, -0.93, 0.06)]) {
+        canvas.drawCircle(Offset(x, y), r, fill(const Color(0xFFE09A1C)));
+      }
+    } else if (tier == 2) {
+      // Miner's helmet with a lamp
+      solid(canvas, Path()..moveTo(-0.54, -0.55)..quadraticBezierTo(-0.5, -1.14, 0, -1.14)..quadraticBezierTo(0.5, -1.14, 0.54, -0.55)..close(), _gold);
+      bar(canvas, const Rect.fromLTRB(-0.66, -0.64, 0.66, -0.5), 0.07, shade(_gold, 0.12));
+      glow(canvas, const Offset(0, -0.84), 0.5, 0.5, const Color(0xBBFFF6B0));
+      ball(canvas, 0, -0.84, 0.17, 0.17, const Color(0xFFFFFBE0));
+    } else if (tier >= 3) {
+      crown(-0.66, _gold);
+    }
+    // Paws in front of the belly
+    for (final side in const [-1.0, 1.0]) {
+      ball(canvas, side * (0.2 + punch * 0.22), 0.5 - punch * 0.2, 0.12, 0.1, skin, edge: 0.045);
+    }
   }
 }

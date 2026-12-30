@@ -102,6 +102,11 @@ class GangScene {
         }
       case GangEventKind.crack:
         if (e.balloon == BalloonKind.stone) _bits(at, kBalloonColors[5], 2, 2);
+      case GangEventKind.bite:
+        // Crumbs fly
+        final hard = e.balloon == BalloonKind.stone || e.balloon == BalloonKind.blimp;
+        _bits(at, hard ? kBalloonColors[5] : kBalloonColors[e.balloon!.index], 6 + e.tier * 2, 3.5, kind: FxKind.shred);
+        if (hard && e.tier >= 2) _bits(at, e.tier >= 3 ? kGemColor : const Color(0xFFFFE14D), 3, 3, kind: FxKind.star);
       case GangEventKind.boom:
         fx.add(GangFx(FxKind.splat, at, size: e.size, life: 0.8, color: const [Color(0xFFFF6BB5), Color(0xFF38C6F4), Color(0xFF45D06A), Color(0xFFFF4D5E)][e.tier], tier: e.tier, turn: _rng.nextDouble() * 6));
         _bits(at, e.tier >= 3 ? null : const [Color(0xFFFF6BB5), Color(0xFF38C6F4), Color(0xFF45D06A)][e.tier], 5 + e.tier * 3, 4);

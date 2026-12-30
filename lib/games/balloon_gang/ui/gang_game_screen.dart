@@ -43,6 +43,7 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
     9: 'Neu: Rocco trifft viele Ballons auf einmal!',
     11: 'Neu: Elli spritzt Ballons mit Wasser zurück!',
     13: 'Neu: Ula trifft auch ganz weit weg!',
+    15: 'Neu: Pinky nagt Steinballons an!',
     17: 'Neu: Wolli macht Blitze, die von Ballon zu Ballon springen!',
   };
 
@@ -149,6 +150,8 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
         s.hapticHeavy();
       case GangEventKind.won || GangEventKind.lost:
         _finish();
+      case GangEventKind.bite:
+        s.playBrick(2);
       case GangEventKind.crack || GangEventKind.shoot || GangEventKind.frost || GangEventKind.water || GangEventKind.zap:
         break;
     }
@@ -598,16 +601,16 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
     );
   }
 
-  static const int _columns = 3;
+  Widget _palette() => LayoutBuilder(builder: (context, box) => _paletteRows(box.maxHeight > box.maxWidth * 1.1 ? 3 : 4));
 
-  Widget _palette() => Column(
+  Widget _paletteRows(int columns) => Column(
         children: [
-          for (var i = 0; i < GuardKind.values.length; i += _columns)
+          for (var i = 0; i < GuardKind.values.length; i += columns)
             Expanded(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (var k = i; k < i + _columns; k++)
+                  for (var k = i; k < i + columns; k++)
                     Expanded(child: k < GuardKind.values.length ? _paletteTile(GuardKind.values[k]) : const SizedBox()),
                 ],
               ),

@@ -13,6 +13,7 @@ enum Perk {
   coins('mehr Münzen'),
   push('schiebt weiter zurück'),
   chain('springt auf mehr Ballons'),
+  gnaw('nagt Steinballons an'),
   hearts('mehr Herzen');
 
   final String label;
@@ -30,6 +31,7 @@ enum Perk {
         coins => s.income.toDouble(),
         push => s.push,
         chain => s.chain.toDouble(),
+        gnaw => s.gnaw.toDouble(),
         hearts => 0,
       };
 
@@ -43,6 +45,7 @@ enum Perk {
         GuardKind.raccoon => splash,
         GuardKind.elephant => push,
         GuardKind.owl => farther,
+        GuardKind.rat => gnaw,
         GuardKind.sheep => chain,
       };
 }

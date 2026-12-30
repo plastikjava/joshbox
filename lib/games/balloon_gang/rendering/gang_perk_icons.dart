@@ -4,7 +4,7 @@ import '../models/gang_perks.dart';
 import '../models/gang_types.dart';
 import 'gang_art.dart';
 import 'gang_brush.dart';
-import 'gang_guards.dart' show drawNut;
+import 'gang_guards.dart' show drawNut, drawTeeth;
 
 const kPerkGreen = Color(0xFF35C257);
 
@@ -116,6 +116,10 @@ void drawPerk(Canvas canvas, Perk perk, Offset c, double r, {GuardKind? kind, do
         for (final (x, y) in const [(-0.45, 0.4), (0.45, 0.4), (0.0, -0.36)]) {
           at(canvas, x, y - swing * 0.05, () => drawNut(canvas, 0), sx: 0.42);
         }
+      } else if (kind == GuardKind.rat) {
+        for (final (x, y) in const [(-0.5, 0.1), (0.5, 0.1), (0.0, -0.85)]) {
+          at(canvas, x, y - swing * 0.05, () => drawTeeth(canvas, 0), sx: 0.72);
+        }
       } else {
         for (final side in const [-1.0, 0.0, 1.0]) {
           final x = (side == 0 ? 0.3 : 0.05) + swing * 0.08, y = side * 0.58;
@@ -192,6 +196,16 @@ void drawPerk(Canvas canvas, Perk perk, Offset c, double r, {GuardKind? kind, do
         final bolt = boltPath(a, b, seed: (t * 6).floor());
         canvas.drawPath(bolt, line(const Color(0xFF7A3FE0), 0.17));
         canvas.drawPath(bolt, line(const Color(0xFFFFF06A), 0.08));
+      }
+    case Perk.gnaw:
+      // Teeth bite a piece out of a stone balloon
+      _balloon(canvas, -0.22, 0.08, 0.66, kBalloonColors[BalloonKind.stone.index]);
+      for (final (x, y) in const [(0.12, -0.72), (0.42, -0.42), (0.52, -0.02)]) {
+        canvas.drawCircle(Offset(x, y), 0.25, fill(const Color(0xFFEAF5FF)));
+      }
+      at(canvas, 0.55, -0.85 + swing * 0.08, () => drawTeeth(canvas, 0), turn: 0.6, sx: 0.8);
+      for (final (x, y) in const [(0.8, 0.35), (0.6, 0.6), (0.9, 0.7)]) {
+        ball(canvas, x, y + swing * 0.06, 0.09, 0.08, const Color(0xFF9C98AD), edge: 0.04);
       }
     case Perk.hearts:
       drawHeart(canvas, const Offset(0, 0.12), 0.86 + swing * 0.04);

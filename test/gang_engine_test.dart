@@ -96,7 +96,7 @@ void main() {
   test('permanent levels and upgrades never make a hero weaker', () {
     for (final kind in GuardKind.values) {
       double power(GuardStats s) =>
-          (s.damage + s.slowTime + s.freezeTime + s.income) * s.shots * s.pierce * (1 + s.splash) * (1 + s.push) * (1 + s.chain) * s.range / s.cooldown;
+          (s.damage + s.gnaw + s.slowTime + s.freezeTime + s.income) * s.shots * s.pierce * (1 + s.splash) * (1 + s.push) * (1 + s.chain) * s.range / s.cooldown;
       for (var level = 1; level < GuardStats.maxLevel; level++) {
         expect(power(GuardStats.of(kind, 0, level + 1)), greaterThan(power(GuardStats.of(kind, 0, level))));
       }
@@ -163,6 +163,38 @@ void main() {
       expect(wins(level, 10), greaterThanOrEqualTo(2), reason: 'level ${level.number}');
       expect(wins(level, 1), 0, reason: 'level ${level.number}');
     }
+  });
+
+  test('Pinky picks stone balloons, and they crumble after the bite', () {
+    final e = GangEngine(GangLevels.all.first, const Loadout(guards: {GuardKind.rat: 1}));
+    e.coins = 10000;
+    e.place(GuardKind.rat, e.findPlace(e.track.at(5))!);
+    e.startWave();
+    final red = Balloon(BalloonKind.red, 1, 5, e.track.at(5));
+    final stone = Balloon(BalloonKind.stone, 20, 4, e.track.at(4));
+    e.balloons.addAll([red, stone]);
+    e.update(0.2);
+    expect(stone.bitten, isTrue);
+    expect(e.balloons, contains(red));
+    final afterBite = stone.hp;
+    expect(afterBite, 14);
+    e.update(1.2);
+    expect(stone.hp, lessThan(afterBite));
+
+    // The whole bite, nothing more
+    e.guards.clear();
+    e.update(2);
+    expect(stone.hp, 4);
+
+    // Eaten up: no pink balloons come out
+    final before = e.balloons.length;
+    e.charge = 1;
+    for (var i = 0; i < 3; i++) {
+      e.charge = 1;
+      e.fireConfetti();
+    }
+    expect(e.balloons.any((b) => b.kind == BalloonKind.pink), isFalse);
+    expect(e.balloons.length, lessThan(before));
   });
 
   test('the nuts of Egon roll towards the balloons', () {
