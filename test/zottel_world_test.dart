@@ -35,6 +35,18 @@ void main() {
     expect(_walk(w).where((e) => e.berries == 5), hasLength(1));
   });
 
+  test('nobody attacks right after arriving', () {
+    for (var s = 0; s < 20; s++) {
+      final w = ZotWorld(ZotArea.meadow, start: const Point(16.4, 5), rng: Random(s));
+      for (final x in w.wilds) {
+        x.pos = w.hero;
+      }
+      expect([for (var t = 0.0; t < 2.5; t += 0.1) ...w.update(0.1)].where((e) => e.kind == WorldEventKind.wild), isEmpty);
+      w.rest();
+      expect([for (var t = 0.0; t < 2.5; t += 0.1) ...w.update(0.1)].where((e) => e.kind == WorldEventKind.wild), isEmpty);
+    }
+  });
+
   test('friends of the meadow can open every gate there', () {
     final lives = {for (final z in ZotArea.meadow.zones) for (final k in z.kinds) k.element};
     expect(lives, ZotElement.values.toSet());

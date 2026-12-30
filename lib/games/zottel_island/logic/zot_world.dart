@@ -197,7 +197,10 @@ class ZotWorld {
 
   /// Whether the trees may give apples, there is a limit for the bag.
   bool wantsApples = true;
-  double _peace = 0;
+
+  /// Seconds in which no wild figure starts a fight, also right after arriving.
+  double _peace = 3;
+  void rest() => _peace = 3;
   bool _atCamp = false, _atEnd = false;
 
   /// [fromRight]: the hero comes back from the next area. [start]: he stands

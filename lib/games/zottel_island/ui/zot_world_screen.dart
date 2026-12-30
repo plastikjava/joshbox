@@ -108,6 +108,7 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
         }
         _save.found.add(o.id);
         art.opening[o.id] = clock.value;
+        world.rest(); // nobody disturbs the show
         art.fx.add(WorldFx(place, clock.value, helper: friend.kind));
         voice(friend.kind);
         sound.playSpecial();
@@ -115,7 +116,8 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
           _present(o, wait: 1.7);
         } else {
           _soon(1.9, () {
-            if (!world.walking) enterCave(world.area.index);
+            // Only if he still stands in front of it
+            if (!world.walking && world.hero.distanceTo(world.placeAt(o)) < 1.2) enterCave(world.area.index);
           });
         }
     }
