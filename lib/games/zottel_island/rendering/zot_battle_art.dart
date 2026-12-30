@@ -6,6 +6,7 @@ import '../models/zot_area.dart';
 import '../models/zot_species.dart';
 import 'zot_bosses_more.dart';
 import 'zot_brush.dart';
+import 'zot_figures_storm.dart' show boltShape;
 import 'zot_ground.dart' show gemShard;
 import 'zot_sprites.dart';
 import 'zot_symbols.dart';
@@ -186,9 +187,98 @@ void _paintBattleCave(Canvas c, Size size) {
   }
 }
 
+/// Forest in the thunderstorm, valley of the dinosaurs, or above the clouds.
+void _paintBattleNew(Canvas c, Size size, ZotTheme theme) {
+  final s = size.height / 800, w = size.width, rng = Random(11), storm = theme == ZotTheme.storm, dino = theme == ZotTheme.dino;
+  final sky = storm ? const [Color(0xFF2F3468), Color(0xFF6A74B4), Color(0xFFB9B8DC)] : (dino ? const [Color(0xFF6FC3E8), Color(0xFFFFE9B0), Color(0xFFFFD08A)] : const [Color(0xFF2F8FEA), Color(0xFF8FD4FF), Color(0xFFFFE8F4)]);
+  c.drawRect(Offset.zero & size, Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, 440 * s), sky, const [0, 0.65, 1]));
+  Path hill(double y, double amp, double phase) {
+    final p = Path()..moveTo(0, size.height);
+    for (var i = 0; i <= 48; i++) {
+      p.lineTo(i / 48 * w, (y + sin(i / 48 * 8 + phase) * amp + sin(i / 48 * 17 + phase) * amp * 0.3) * s);
+    }
+    return p..lineTo(w, size.height)..close();
+  }
+
+  void cloud(double x, double y, double k, Color col) => at(c, w * x, y * s, () {
+        c.drawPath(fluff(110, 38, 9, bump: 0.3), fill(col));
+        c.drawPath(fluff(62, 40, 8, bump: 0.25).shift(const Offset(-10, -30)), fill(tint(col, 0.12)));
+      }, sx: k * s);
+  if (storm) {
+    for (final (x, y, h, a) in const [(0.2, 215.0, 90.0, 0.2), (0.52, 180.0, 70.0, -0.15), (0.83, 220.0, 95.0, 0.1)]) {
+      glow(c, Offset(w * x, y * s), 150 * s, 180 * s, const Color(0x77FFF3A0));
+      at(c, w * x, y * s, () => boltShape(c, edge: 0.06), sx: h * s * 0.8, turn: a);
+    }
+    for (final (x, y, k) in const [(0.05, 80.0, 1.3), (0.24, 100.0, 1.2), (0.42, 60.0, 1.3), (0.6, 80.0, 1.4), (0.8, 100.0, 1.3), (0.98, 70.0, 1.3)]) {
+      cloud(x, y, k, const Color(0xFF4B5290));
+    }
+    c.drawPath(hill(350, 30, 1), fill(const Color(0xFF4A5A8C)));
+    for (var i = 0; i < 34; i++) {
+      final x = (i + rng.nextDouble()) / 34 * w, h = (90 + rng.nextDouble() * 90) * s, col = Color.lerp(const Color(0xFF2F5670), const Color(0xFF4F8A88), rng.nextDouble())!;
+      for (var k = 0; k < 3; k++) {
+        c.drawPath(polygon([Offset(x - h * (0.3 - k * 0.06), 436 * s - h * 0.28 * k), Offset(x, 436 * s - h * (0.5 + 0.28 * k)), Offset(x + h * (0.3 - k * 0.06), 436 * s - h * 0.28 * k)]), fill(tint(col, k * 0.06)));
+      }
+    }
+  } else if (dino) {
+    glow(c, Offset(w * 0.2, 120 * s), 190 * s, 190 * s, const Color(0xAAFFF6C0));
+    c.drawCircle(Offset(w * 0.2, 120 * s), 50 * s, fill(const Color(0xFFFFF0A8)));
+    for (final (x, h, k) in const [(0.08, 200.0, 150.0), (0.36, 130.0, 190.0), (0.68, 220.0, 170.0), (0.95, 170.0, 190.0)]) {
+      final r = Rect.fromLTRB(w * x - k * s, (440 - h) * s, w * x + k * s, 440 * s);
+      c.drawPath(polygon([r.bottomLeft, r.topLeft + Offset(k * 0.35 * s, 0), r.topRight - Offset(k * 0.35 * s, 0), r.bottomRight]), vertical(r, const Color(0xFFE09A66), const Color(0xFFC07850)));
+      for (final f in const [0.25, 0.5, 0.75]) {
+        c.drawLine(Offset(r.left + k * (0.4 - f * 0.3) * s, r.top + r.height * f), Offset(r.right - k * (0.4 - f * 0.3) * s, r.top + r.height * f), line(const Color(0x66904E30), 6 * s));
+      }
+    }
+    // Somebody with a long neck looks over the ferns
+    final neck = Path()..moveTo(w * 0.44, 440 * s)..cubicTo(w * 0.5, 400 * s, w * 0.5, 320 * s, w * 0.505, 240 * s);
+    c.drawPath(neck, line(const Color(0xFF7FA878), 44 * s));
+    c.drawOval(Rect.fromCenter(center: Offset(w * 0.505 + 20 * s, 232 * s), width: 96 * s, height: 56 * s), fill(const Color(0xFF7FA878)));
+    c.drawCircle(Offset(w * 0.505 + 22 * s, 222 * s), 5 * s, fill(kInk));
+    for (var i = 0; i < 22; i++) {
+      final x = (i + rng.nextDouble()) / 22 * w, h = (60 + rng.nextDouble() * 60) * s;
+      for (final a in const [-1.1, -0.6, 0.0, 0.6, 1.1]) {
+        leaf(c, x, 442 * s, h, a, i.isEven ? const Color(0xFF5F9A40) : const Color(0xFF7DB44C), wide: 0.24);
+      }
+    }
+  } else {
+    glow(c, Offset(w * 0.5, 130 * s), 320 * s, 260 * s, const Color(0x99FFFFFF));
+    for (final (i, col) in const [Color(0xFFFF8A8A), Color(0xFFFFC27A), Color(0xFFFFF08A), Color(0xFFA0E88A), Color(0xFF8AD0FF), Color(0xFFCDA8FF)].indexed) {
+      c.drawArc(Rect.fromCircle(center: Offset(w * 0.5, 470 * s), radius: (370 - i * 20) * s), pi, pi, false, line(col, 21 * s));
+    }
+    for (final (x, y, k) in const [(0.1, 170.0, 1.1), (0.9, 150.0, 1.2), (0.3, 80.0, 0.7), (0.72, 60.0, 0.6)]) {
+      cloud(x, y, k, const Color(0xFFF4F8FF));
+    }
+    // An island that floats
+    for (final (x, y) in const [(0.2, 310.0), (0.82, 290.0)]) {
+      solid(c, polygon([Offset(w * x - 80 * s, y * s), Offset(w * x + 80 * s, y * s), Offset(w * x + 20 * s, (y + 70) * s), Offset(w * x - 10 * s, (y + 84) * s)]), const Color(0xFFC09A78), edge: 4 * s);
+      solid(c, fluff(90, 20, 10, bump: 0.12).transform((Matrix4.identity()..translateByDouble(w * x, y * s, 0, 1)..scaleByDouble(s, s, 1, 1)).storage), const Color(0xFF8FDC7A), edge: 4 * s);
+    }
+    for (var i = 0; i < 18; i++) {
+      cloud(i / 17, 420 + (i % 3) * 10, 0.9, i.isEven ? const Color(0xFFDCE9FF) : const Color(0xFFFFE8F4));
+    }
+  }
+  final (top, low) = storm ? (const Color(0xFF7FB9A4), const Color(0xFF3D7078)) : (dino ? (const Color(0xFFDCDC82), const Color(0xFF8AA050)) : (Colors.white, const Color(0xFFB4CDF8)));
+  c.drawPath(hill(428, 9, 1.4), vertical(Rect.fromLTRB(0, 420 * s, w, size.height), top, low));
+  for (var i = 0; i < (theme == ZotTheme.sky ? 60 : 480); i++) {
+    final y = 446 + pow(rng.nextDouble(), 1.4) * 354, near = (y - 420) / 380, o = Offset(rng.nextDouble() * w, y * s), h = (8 + near * 20) * s;
+    if (theme == ZotTheme.sky) {
+      c.drawPath(fluff(h * 3.4, h * 1.1, 8, bump: 0.2).shift(o), fill(i % 3 == 0 ? const Color(0x88FFE0F0) : const Color(0xAAFFFFFF)));
+    } else {
+      c.drawLine(o, o + Offset((rng.nextDouble() - 0.5) * h, -h), line(storm ? (i % 4 == 0 ? const Color(0xFFA8E0C4) : const Color(0x99346A70)) : (i % 4 == 0 ? const Color(0xFFF0F0A8) : const Color(0x99768A3C)), (1.5 + near * 3) * s));
+    }
+  }
+  for (var i = 0; i < 12; i++) {
+    final o = Offset((i + rng.nextDouble()) / 12 * w, (460 + rng.nextDouble() * 120) * s);
+    if (storm) mushroom(c, o.dx, o.dy, 13 * s, i.isEven ? const Color(0xFFA06BE8) : const Color(0xFF4FC8D8));
+    if (dino) daisy(c, o.dx, o.dy, 9 * s, const Color(0xFFFFE25E));
+    if (theme == ZotTheme.sky) solid(c, starPath(o, 14 * s), i.isEven ? const Color(0xFFFFE25E) : const Color(0xFFFFB3D1), edge: 2.5 * s);
+  }
+}
+
 /// The beach with the sea, or the mountain that smokes.
 void _paintBattleFar(Canvas c, Size size, ZotTheme theme) {
   if (theme == ZotTheme.cave) return _paintBattleCave(c, size);
+  if (theme.index > ZotTheme.cave.index) return _paintBattleNew(c, size, theme);
   final s = size.height / 800, w = size.width, beach = theme == ZotTheme.beach, rng = Random(7);
   c.drawRect(Offset.zero & size, Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, 440 * s), beach ? const [Color(0xFF3FB2F5), Color(0xFFA8E6FF), Color(0xFFFFF6D8)] : const [Color(0xFF4A2F5E), Color(0xFFC2576A), Color(0xFFFFB56B)], const [0, 0.65, 1]));
   if (beach) {
@@ -253,6 +343,7 @@ void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, Zot
   final s = size.height / 800;
   if (background) paintBattleMeadow(c, size, theme);
   final (mine, wild) = battleSpots(size);
+  final foe = b.status.element ?? b.wild.element;
   // Round clearings below the figures
   for (final (o, r) in [(mine, 200.0), (wild, 175.0)]) {
     final rect = Rect.fromCenter(center: o - Offset(0, 6 * s), width: r * 2 * s, height: r * 0.56 * s);
@@ -272,7 +363,7 @@ void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, Zot
   final stay = bubbleFly + bubbleWobble * (b.caught ? 3 : 2);
   final free = inside && !b.caught && flown > stay;
   if (b.boss case final boss?) {
-    z.boss(c, boss, wild - Offset(lunge2 * 60 * s, 0), wildSize, time: b.time, attack: b.wildAttack, warn: b.yawn, heat: b.status.heat, shell: b.status.shell, mood: b.wildMood);
+    z.boss(c, boss, wild - Offset(lunge2 * 60 * s, 0), wildSize, time: b.time, attack: b.wildAttack, warn: b.yawn, heat: b.status.heat, shell: b.status.shell, element: boss == ZotBoss.dragon ? foe : null, mood: b.wildMood);
   } else if (!inside || free) {
     z.zot(c, b.wild, wild - Offset(lunge2 * (b.shotFromWild ? 24 : 90) * s, 0), wildSize, time: b.time + 0.8, attack: b.wildAttack, mood: b.wildMood, faceLeft: true);
   }
@@ -322,7 +413,7 @@ void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, Zot
   if (b.shot > 0 && b.shot < 1) {
     final from = b.shotFromWild ? middle : mineBody + Offset(90 * s, -20 * s), to = b.shotFromWild ? mineBody : middle;
     final o = Offset.lerp(from, to, b.shot)! - Offset(0, sin(b.shot * pi) * 70 * s);
-    at(c, o.dx, o.dy, () => _shot(c, b.shotFromWild ? b.wild.element : b.mine.element, Offset.zero, (b.shotBig ? 78 : 44) * s, b.time), sx: b.shotFromWild ? -1 : 1, sy: 1);
+    at(c, o.dx, o.dy, () => _shot(c, b.shotFromWild ? foe : b.mine.element, Offset.zero, (b.shotBig ? 78 : 44) * s, b.time), sx: b.shotFromWild ? -1 : 1, sy: 1);
   }
   if (b.impact > 0 && b.impact < 1) {
     final o = b.impactOnWild ? middle : mineBody, k = sin(b.impact * pi) * (b.strong > 1 ? 105 : (b.strong < 1 ? 38 : 66)) * s;
@@ -333,7 +424,7 @@ void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, Zot
   }
   for (final (o, e, health, level, boss) in [
     (mine - Offset(0, mineSize * 2.42 + 40 * s), b.mine.element, b.mineHealth, b.mineLevel, false),
-    (wild - Offset(0, b.boss != null ? wildSize * 2.42 + 14 * s : wildSize * 2.42 + 40 * s), b.wild.element, b.wildHealth, b.wildLevel, b.boss != null),
+    (wild - Offset(0, b.boss != null ? wildSize * 2.42 + 14 * s : wildSize * 2.42 + 40 * s), foe, b.wildHealth, b.wildLevel, b.boss != null),
   ]) {
     final wide = boss ? 360.0 : 236.0;
     z.still(c, ('bar', boss, o, e, (health * 100).round(), level), Rect.fromCenter(center: o, width: (wide + 84) * s, height: 130 * s), (c) => _healthBar(c, o, s, e, health, level, wide));
@@ -393,7 +484,7 @@ void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, Zot
     _count(c, r.bottomRight - Offset(r.width * 0.14, r.width * 0.12), r.width * 0.19, b.apples);
   });
   for (final (i, (k, health)) in b.team.take(2).indexed) {
-    final asleep = health <= 0, good = !asleep && (k.element.beats == b.wild.element || b.swapOnly) && b.choosing;
+    final asleep = health <= 0, good = !asleep && (k.element.strong.contains(foe) || b.swapOnly) && b.choosing;
     final r = at_[i == 0 ? BattleButton.teamA : BattleButton.teamB]!;
     final o = r.center - Offset(0, good ? sin(b.time * 4).abs() * 10 * s : 0);
     if (good) glow(c, o, r.width * 0.72, r.width * 0.72, const Color(0xCCFFF3A0));
@@ -440,6 +531,11 @@ void _shot(Canvas c, ZotElement e, Offset o, double r, double time) {
         leaf(c, p.dx, p.dy, k * 1.7, time * 7 + i * 1.3, const Color(0xFF7FD657));
       case ZotElement.water:
         waterDrop(c, p.dx, p.dy, k * 0.7, turn: pi / 2);
+      case ZotElement.bolt:
+        glow(c, p, k * 1.3, k * 1.3, const Color(0x88FFF3A0));
+        at(c, p.dx, p.dy, () => boltShape(c), sx: k * 0.95, turn: pi / 2 + sin(time * 14 + i) * 0.5);
+      case ZotElement.stone:
+        at(c, p.dx, p.dy, () => solid(c, polygon([for (var q = 0; q < 7; q++) Offset.fromDirection(q * 2 * pi / 7, q.isEven ? 1 : 0.84)]), i.isEven ? const Color(0xFFA9805C) : const Color(0xFF8B8494), edge: 0.12), sx: k * 0.72, turn: time * 6 + i);
     }
   }
 }

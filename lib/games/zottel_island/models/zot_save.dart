@@ -16,7 +16,7 @@ class ZotMon {
   double get attack => ZotGrowth.attack(kind, level, stars) * (charm == ZotCharm.claw ? 1.15 : 1);
   bool get knowsTrick => level >= ZotTrick.level;
   bool get tired => health <= 0;
-  bool get canGrow => kind.stage < 2 && level >= ZotGrowth.evolveLevels[kind.stage];
+  bool get canGrow => !kind.top && level >= ZotGrowth.evolveLevels[kind.stage];
   double get progress => level >= ZotGrowth.maxLevel ? 1 : xp / ZotGrowth.xpFor(level);
 
   /// Returns how many levels were gained.
@@ -81,7 +81,7 @@ class ZotSave {
   bool useApple(ZotMon m) {
     if (apples <= 0 || m.health >= 1) return false;
     apples--;
-    m.health = (m.health + ZotGrowth.apple).clamp(0, 1);
+    m.health = has(ZotTreasure.honey) ? 1 : (m.health + ZotGrowth.apple).clamp(0, 1);
     add('apple');
     return true;
   }

@@ -203,6 +203,39 @@ void charmSign(Canvas c, ZotCharm k) {
       for (var i = 0; i < 4; i++) {
         at(c, 0, -0.1, () => heart(c, const Offset(0, -0.42), 0.4, const Color(0xFF4FBF4A)), turn: pi / 4 + i * pi / 2);
       }
+    case ZotCharm.bell:
+      ball(c, 0, 0.7, 0.2, 0.2, const Color(0xFFE09A1E), edge: 0.07);
+      c.drawCircle(const Offset(0, -0.78), 0.16, line(shade(gold, 0.5), 0.12));
+      solid(c, Path()..moveTo(-0.82, 0.6)..cubicTo(-0.5, 0.3, -0.62, -0.7, 0, -0.7)..cubicTo(0.62, -0.7, 0.5, 0.3, 0.82, 0.6)..quadraticBezierTo(0, 0.78, -0.82, 0.6)..close(), gold, edge: 0.09);
+      shine(c, -0.26, -0.26, 0.1, 0.22, 0.2);
+    case ZotCharm.drop:
+      at(c, 0, 0.26, () => solid(c, dropPath(0.7), const Color(0xFF6FE0C8), edge: 0.09));
+      heart(c, const Offset(0, 0.36), 0.34);
+    case ZotCharm.magnet:
+      at(c, 0, 0.1, () {
+        final u = Path()..moveTo(-0.5, -0.75)..lineTo(-0.5, 0.1)..arcToPoint(const Offset(0.5, 0.1), radius: const Radius.circular(0.5), clockwise: false)..lineTo(0.5, -0.75);
+        c.drawPath(u, Paint()..style = PaintingStyle.stroke..strokeWidth = 0.52..color = const Color(0xFF8A2430));
+        c.drawPath(u, Paint()..style = PaintingStyle.stroke..strokeWidth = 0.36..color = const Color(0xFFF0483F));
+        for (final x in const [-0.5, 0.5]) {
+          bar(c, Rect.fromLTRB(x - 0.2, -0.86, x + 0.2, -0.46), 0.03, const Color(0xFFE6EBF5), edge: 0.07);
+        }
+      }, turn: 0.4);
+    case ZotCharm.book:
+      bar(c, const Rect.fromLTRB(-0.8, -0.72, 0.8, 0.78), 0.12, const Color(0xFF6A4FD0), edge: 0.09);
+      bar(c, const Rect.fromLTRB(-0.66, -0.62, 0.7, 0.62), 0.06, const Color(0xFFFFF6E0), edge: 0.05);
+      bar(c, const Rect.fromLTRB(-0.8, -0.78, 0.62, 0.62), 0.1, const Color(0xFF8A6BFF), edge: 0.08);
+      solid(c, starPath(const Offset(-0.02, -0.08), 0.44), gold, edge: 0.06);
+    case ZotCharm.prism:
+      for (final (i, col) in const [Color(0xFFFF6B6B), Color(0xFFFFE25E), Color(0xFF7BD65A), Color(0xFF55B8FF)].indexed) {
+        c.drawLine(const Offset(0.1, 0.1), Offset(0.98, -0.16 + i * 0.22), line(col, 0.15));
+      }
+      solid(c, polygon(const [Offset(-0.1, -0.82), Offset(0.72, 0.66), Offset(-0.9, 0.66)]), const Color(0xFFCDEBFF), edge: 0.09);
+      c.drawPath(polygon(const [Offset(-0.1, -0.6), Offset(-0.1, 0.52), Offset(-0.66, 0.52)]), fill(const Color(0x99FFFFFF)));
+    case ZotCharm.medal:
+      solid(c, polygon(const [Offset(-0.56, -0.96), Offset(-0.1, -0.96), Offset(0.24, 0.1), Offset(-0.14, 0.2)]), const Color(0xFF55B8FF), edge: 0.07);
+      solid(c, polygon(const [Offset(0.56, -0.96), Offset(0.1, -0.96), Offset(-0.24, 0.1), Offset(0.14, 0.2)]), const Color(0xFFF0483F), edge: 0.07);
+      ball(c, 0, 0.36, 0.56, 0.56, gold, edge: 0.09);
+      solid(c, starPath(const Offset(0, 0.36), 0.36), Colors.white, edge: 0.05);
   }
 }
 
@@ -271,11 +304,39 @@ void areaSign(Canvas c, ZotTheme t, [int tone = 0]) {
       solid(c, polygon(const [Offset(-1.1, 1), Offset(-0.26, -0.3), Offset(0.26, -0.3), Offset(1.1, 1)]), const Color(0xFF6A5A70), edge: 0.07);
       c.drawPath(Path()..moveTo(0.04, -0.28)..quadraticBezierTo(-0.1, 0.1, 0.12, 0.5), line(const Color(0xFFFF7A1F), 0.2));
     case ZotTheme.cave:
-      c.drawRect(disc, fill(const [Color(0xFF7C87B8), Color(0xFF4FA3B5), Color(0xFF9A74B8)][tone]));
+      c.drawRect(disc, fill(const [Color(0xFF7C87B8), Color(0xFF4FA3B5), Color(0xFF9A74B8), Color(0xFFB09A6E), Color(0xFFB08A6A), Color(0xFF5A62B8)][tone]));
       solid(c, Path()..moveTo(-0.72, 1.1)..cubicTo(-0.8, -0.9, 0.8, -0.9, 0.72, 1.1)..close(), const Color(0xFF242A55), edge: 0.09);
       glow(c, const Offset(0, 0.6), 0.6, 0.6, const Color(0x998CFFE0));
-      at(c, -0.24, 0.8, () => _shard(c, const [Color(0xFF55E0B0), Color(0xFFFF7A8A), Color(0xFFB07BFF)][tone]), sx: 0.75, turn: -0.2);
-      at(c, 0.24, 0.8, () => _shard(c, const [Color(0xFF7C8CFF), Color(0xFFFFA25A), Color(0xFF5AC8FF)][tone]), sx: 0.6, turn: 0.25);
+      at(c, -0.24, 0.8, () => _shard(c, const [Color(0xFF55E0B0), Color(0xFFFF7A8A), Color(0xFFB07BFF), Color(0xFFFFE25E), Color(0xFFFFF3DC), Color(0xFFFFE25E)][tone]), sx: 0.75, turn: -0.2);
+      at(c, 0.24, 0.8, () => _shard(c, const [Color(0xFF7C8CFF), Color(0xFFFFA25A), Color(0xFF5AC8FF), Color(0xFFFFA83E), Color(0xFFFFA83E), Color(0xFFFFB3D1)][tone]), sx: 0.6, turn: 0.25);
+      if (tone == 5) solid(c, starPath(const Offset(0, -0.1), 0.26), const Color(0xFFFFE25E), edge: 0.05);
+    case ZotTheme.storm:
+      c.drawRect(disc, fill(const Color(0xFF6A74B0)));
+      c.drawOval(const Rect.fromLTRB(-1.5, 0.45, 1.5, 2), fill(const Color(0xFF3D7078)));
+      for (final (x, h) in const [(-0.55, 0.9), (0.58, 0.8)]) {
+        solid(c, polygon([Offset(x - 0.34, 0.75), Offset(x, 0.75 - h), Offset(x + 0.34, 0.75)]), const Color(0xFF4F9A90), edge: 0.06);
+      }
+      solid(c, polygon(const [Offset(0.1, -0.3), Offset(-0.24, 0.26), Offset(0.0, 0.26), Offset(-0.12, 0.8), Offset(0.3, 0.1), Offset(0.06, 0.1), Offset(0.26, -0.3)]), const Color(0xFFFFE25E), edge: 0.07);
+      solid(c, fluff(0.7, 0.32, 8, bump: 0.2).shift(const Offset(0, -0.48)), const Color(0xFF454C84), edge: 0.06);
+    case ZotTheme.dino:
+      c.drawRect(disc, fill(const Color(0xFFFFE0A0)));
+      c.drawOval(const Rect.fromLTRB(-1.5, 0.35, 1.5, 2), fill(const Color(0xFF9DB452)));
+      // Long neck over the ferns
+      final neck = Path()..moveTo(-0.5, 0.8)..cubicTo(-0.1, 0.5, 0.0, 0.1, 0.02, -0.4);
+      c.drawPath(neck, line(const Color(0xFF3F6A34), 0.5));
+      c.drawPath(neck, line(const Color(0xFF74B05A), 0.38));
+      ball(c, 0.2, -0.46, 0.38, 0.26, const Color(0xFF74B05A), edge: 0.06);
+      c.drawCircle(const Offset(0.2, -0.54), 0.07, fill(kInk));
+      for (final a in const [-0.9, -0.3, 0.3, 0.9]) {
+        leaf(c, 0.6, 0.9, 0.8, a, const Color(0xFF4F9238), wide: 0.3);
+      }
+    case ZotTheme.sky:
+      c.drawRect(disc, fill(const Color(0xFF6FC0FF)));
+      for (final (i, col) in const [Color(0xFFFF7A7A), Color(0xFFFFC25E), Color(0xFFFFF07A), Color(0xFF8FE07A), Color(0xFFC09AFF)].indexed) {
+        c.drawArc(Rect.fromCircle(center: const Offset(0, 0.5), radius: 0.98 - i * 0.13), pi, pi, false, line(col, 0.15));
+      }
+      solid(c, fluff(0.66, 0.36, 8, bump: 0.2).shift(const Offset(-0.42, 0.62)), Colors.white, edge: 0.05);
+      solid(c, fluff(0.6, 0.32, 8, bump: 0.2).shift(const Offset(0.5, 0.66)), Colors.white, edge: 0.05);
   }
   c.restore();
   c.drawOval(disc, line(Colors.white, 0.12));
@@ -347,6 +408,61 @@ void treasureSign(Canvas c, ZotTreasure t) {
         ball(c, x, y, 0.15, 0.15, col, edge: 0.06);
       }
       ball(c, 0, 0.3, 0.18, 0.18, const Color(0xFFF0483F), edge: 0.06);
+    case ZotTreasure.umbrella:
+      final stick = Path()..moveTo(0, -0.7)..lineTo(0, 0.7)..arcToPoint(const Offset(0.36, 0.7), radius: const Radius.circular(0.18), clockwise: false);
+      c.drawPath(stick, line(const Color(0xFF6B3F1E), 0.2));
+      c.drawPath(stick, line(const Color(0xFFC98A48), 0.1));
+      solid(c, Path()..moveTo(-0.95, 0.1)..cubicTo(-0.85, -1.15, 0.85, -1.15, 0.95, 0.1)..quadraticBezierTo(0.64, -0.12, 0.32, 0.1)..quadraticBezierTo(0, -0.12, -0.32, 0.1)..quadraticBezierTo(-0.64, -0.12, -0.95, 0.1)..close(), const Color(0xFFF0483F), edge: 0.09);
+      c.drawPath(Path()..moveTo(-0.32, 0.06)..quadraticBezierTo(-0.3, -0.6, 0, -0.84)..quadraticBezierTo(0.3, -0.6, 0.32, 0.06)..quadraticBezierTo(0, -0.12, -0.32, 0.06)..close(), fill(const Color(0xFFFFF3E0)));
+    case ZotTreasure.battery:
+      bar(c, const Rect.fromLTRB(-0.24, -0.98, 0.24, -0.66), 0.06, const Color(0xFFDDE4F0), edge: 0.08);
+      bar(c, const Rect.fromLTRB(-0.56, -0.78, 0.56, 0.92), 0.14, const Color(0xFF3FBF6A), edge: 0.09);
+      bar(c, const Rect.fromLTRB(-0.56, -0.78, 0.56, -0.36), 0.12, gold, edge: 0.06);
+      solid(c, polygon(const [Offset(0.1, -0.24), Offset(-0.32, 0.32), Offset(-0.03, 0.32), Offset(-0.14, 0.78), Offset(0.32, 0.12), Offset(0.05, 0.12), Offset(0.24, -0.24)]), const Color(0xFFFFF6A8), edge: 0.06);
+    case ZotTreasure.honey:
+      solid(c, Path()..moveTo(-0.6, -0.4)..cubicTo(-0.98, 0.1, -0.86, 0.9, -0.4, 0.92)..lineTo(0.4, 0.92)..cubicTo(0.86, 0.9, 0.98, 0.1, 0.6, -0.4)..close(), const Color(0xFFFFB12E), edge: 0.09);
+      bar(c, const Rect.fromLTRB(-0.7, -0.78, 0.7, -0.38), 0.12, const Color(0xFFB5652E), edge: 0.08);
+      solid(c, Path()..moveTo(-0.44, -0.38)..lineTo(0.5, -0.38)..lineTo(0.44, 0.0)..quadraticBezierTo(0.3, 0.2, 0.2, -0.04)..quadraticBezierTo(0.04, 0.5, -0.1, 0.0)..quadraticBezierTo(-0.34, 0.16, -0.44, -0.38)..close(), const Color(0xFFFFE27A), edge: 0.05);
+      shine(c, -0.5, 0.36, 0.09, 0.22);
+    case ZotTreasure.shovel:
+      at(c, 0, 0, () {
+        bar(c, const Rect.fromLTRB(-0.09, -0.8, 0.09, 0.2), 0.05, const Color(0xFFC98A48), edge: 0.07);
+        bar(c, const Rect.fromLTRB(-0.34, -1.0, 0.34, -0.78), 0.1, const Color(0xFFF0483F), edge: 0.07);
+        solid(c, Path()..moveTo(-0.42, 0.1)..lineTo(0.42, 0.1)..cubicTo(0.46, 0.6, 0.24, 0.86, 0, 1.0)..cubicTo(-0.24, 0.86, -0.46, 0.6, -0.42, 0.1)..close(), const Color(0xFFC8D2E4), edge: 0.09);
+      }, turn: 0.6);
+    case ZotTreasure.drum:
+      bar(c, const Rect.fromLTRB(-0.76, -0.3, 0.76, 0.8), 0.14, const Color(0xFFF0483F), edge: 0.09);
+      c.drawPath(Path()..moveTo(-0.72, -0.1)..lineTo(-0.36, 0.7)..lineTo(0, -0.1)..lineTo(0.36, 0.7)..lineTo(0.72, -0.1), line(gold, 0.1));
+      ball(c, 0, -0.26, 0.8, 0.3, const Color(0xFFFFF3E0), edge: 0.08);
+      for (final s in const [-1.0, 1.0]) {
+        c.drawLine(Offset(s * 0.22, -0.34), Offset(s * 0.84, -0.92), line(const Color(0xFF8A5530), 0.13));
+        ball(c, s * 0.2, -0.32, 0.13, 0.13, const Color(0xFFC98A48), edge: 0.05);
+      }
+    case ZotTreasure.fang:
+      c.drawArc(const Rect.fromLTRB(-0.8, -1.5, 0.8, -0.2), 0.3, pi - 0.6, false, line(const Color(0xFF8A5530), 0.12));
+      solid(c, Path()..moveTo(-0.4, -0.4)..quadraticBezierTo(0, -0.62, 0.42, -0.4)..cubicTo(0.44, 0.2, 0.14, 0.7, -0.24, 0.96)..cubicTo(-0.12, 0.5, -0.36, 0.2, -0.4, -0.4)..close(), const Color(0xFFFFF6E0), edge: 0.09);
+      bar(c, const Rect.fromLTRB(-0.5, -0.58, 0.52, -0.28), 0.1, gold, edge: 0.07);
+    case ZotTreasure.pillow:
+      solid(c, Path()..moveTo(-0.9, -0.56)..quadraticBezierTo(0, -0.36, 0.9, -0.56)..quadraticBezierTo(0.7, 0.1, 0.9, 0.66)..quadraticBezierTo(0, 0.48, -0.9, 0.66)..quadraticBezierTo(-0.7, 0.1, -0.9, -0.56)..close(), const Color(0xFFB8D8FF), edge: 0.09);
+      for (final (x, y) in const [(-0.9, -0.56), (0.9, -0.56), (0.9, 0.66), (-0.9, 0.66)]) {
+        ball(c, x, y, 0.13, 0.13, gold, edge: 0.05);
+      }
+      at(c, 0.06, 0.06, () => _sleep(c), sx: 0.5);
+    case ZotTreasure.clock:
+      for (final s in const [-1.0, 1.0]) {
+        ball(c, s * 0.5, -0.72, 0.28, 0.22, gold, edge: 0.08);
+        c.drawLine(Offset(s * 0.45, 0.7), Offset(s * 0.62, 0.94), line(const Color(0xFF8A2430), 0.15));
+      }
+      ball(c, 0, 0.1, 0.8, 0.8, const Color(0xFFF0483F), edge: 0.09);
+      c.drawCircle(const Offset(0, 0.1), 0.58, fill(Colors.white));
+      c.drawPath(Path()..moveTo(0, -0.28)..lineTo(0, 0.1)..lineTo(0.28, 0.24), line(kInk, 0.11));
+    case ZotTreasure.rainbow:
+      for (final (i, col) in const [Color(0xFFFF6B6B), Color(0xFFFFB13E), Color(0xFFFFE25E), Color(0xFF7BD65A), Color(0xFF55B8FF)].indexed) {
+        c.drawArc(Rect.fromCircle(center: const Offset(0, 0.45), radius: 0.86 - i * 0.13), pi, pi, false, line(col, 0.15));
+      }
+      for (final x in const [-0.6, 0.6]) {
+        solid(c, fluff(0.36, 0.22, 7, bump: 0.2).shift(Offset(x, 0.56)), Colors.white, edge: 0.06);
+      }
   }
 }
 
@@ -394,6 +510,21 @@ List<void Function(Canvas)> effectSigns(Object item) => switch (item) {
       ZotTreasure.spoon => [(c) => _berries(c, 1), (c) => solid(c, starPath(Offset.zero, 1), const Color(0xFFFFD23E), edge: 0.1), _more],
       ZotTreasure.stone => [pawSign, (c) => heart(c, Offset.zero, 0.85)],
       ZotTreasure.coin => [pawSign, (c) => _berries(c, 3)],
+      ZotCharm.bell => [(c) => _sleep(c), (c) => heart(c, Offset.zero, 0.85)],
+      ZotCharm.drop => [(c) => heart(c, Offset.zero, 0.85), (c) => at(c, 0, 0, () => treasureSign(c, ZotTreasure.clock))],
+      ZotCharm.magnet => [(c) => soapBubble(c, Offset.zero, 0.92, 0), (c) => thumbSign(c, ZotRating.great)],
+      ZotCharm.book => [(c) => trickSign(c, ZotTrick.shield), (c) => thumbSign(c, ZotRating.great)],
+      ZotCharm.prism => [(c) => elementSign(c, ZotElement.fire, Offset.zero, 0.92), _more],
+      ZotCharm.medal => [(c) => solid(c, starPath(Offset.zero, 1), const Color(0xFFFFD23E), edge: 0.1), _more, _more],
+      ZotTreasure.umbrella => [_shield, _more],
+      ZotTreasure.battery => effectSigns(ZotCharm.spark),
+      ZotTreasure.honey => [appleSign, (c) => heart(c, Offset.zero, 0.85), _more],
+      ZotTreasure.shovel => [(c) => _berries(c, 1), (c) => _berries(c, 3)],
+      ZotTreasure.drum => [(c) => solid(c, starPath(Offset.zero, 1), const Color(0xFFFFD23E), edge: 0.1), _more],
+      ZotTreasure.fang => [(c) => solid(c, starPath(Offset.zero, 1.05, points: 9, inner: 0.6), const Color(0xFF9B6BFF), edge: 0.09), _more],
+      ZotTreasure.pillow => [shoeSign, (c) => heart(c, Offset.zero, 0.85)],
+      ZotTreasure.clock => [appleSign, (c) => _berries(c, 3), _more],
+      ZotTreasure.rainbow => [(c) => thumbSign(c, ZotRating.great), _more],
       _ => const [],
     };
 

@@ -3,14 +3,14 @@ import 'dart:typed_data';
 import '../models/zot_species.dart';
 
 /// Every figure has its own little call, calculated instead of recorded.
-/// Fire growls, leaves whistle, water gurgles; grown ones are deeper.
+/// Fire growls, leaves whistle, water gurgles, bolts buzz and stones hum; grown ones are deeper.
 Uint8List zotVoice(ZotKind kind) {
   const rate = 22050;
   final r = Random(kind.small.index * 31 + 7);
-  final base = (430 + r.nextInt(5) * 85) * const [1.0, 0.55, 0.42][kind.stage];
+  final base = (430 + r.nextInt(5) * 85) * const [1.0, 0.55, 0.42, 0.36][kind.stage];
   final syllables = 2 + r.nextInt(2);
   final notes = [for (var i = 0; i < syllables; i++) base * pow(2, const [0, 3, 5, 7, 10, 12][r.nextInt(6)] / 12)];
-  final each = const [0.14, 0.2, 0.26][kind.stage] * rate;
+  final each = const [0.14, 0.2, 0.26, 0.3][kind.stage] * rate;
   final samples = Float64List((each * syllables * 1.1).ceil());
   var phase = 0.0;
   for (var i = 0; i < samples.length; i++) {
@@ -21,6 +21,8 @@ Uint8List zotVoice(ZotKind kind) {
       ZotElement.fire => 1.12 - t * 0.3 + sin(seconds * 2 * pi * 34) * 0.05,
       ZotElement.leaf => 0.92 + t * 0.2,
       ZotElement.water => 0.8 + t * 0.5 + sin(seconds * 2 * pi * 13) * 0.09,
+      ZotElement.bolt => 1.0 + (sin(seconds * 2 * pi * 22) > 0 ? 0.16 : 0) + t * 0.15,
+      ZotElement.stone => 0.86 - t * 0.22,
     };
     phase += notes[s] * bend / rate;
     final saw = 2 * (phase % 1) - 1, sine = sin(phase * 2 * pi), tri = 2 * (2 * (phase % 1) - 1).abs() - 1;
@@ -28,6 +30,8 @@ Uint8List zotVoice(ZotKind kind) {
       ZotElement.fire => saw * 0.35 + sine * 0.65,
       ZotElement.leaf => tri * 0.7 + sine * 0.3,
       ZotElement.water => sine + sin(phase * 4 * pi) * 0.2,
+      ZotElement.bolt => sine * 0.6 + (sine > 0 ? 0.25 : -0.25),
+      ZotElement.stone => tri * 0.6 + sin(phase * pi) * 0.4,
     };
     samples[i] = tone * min(1, t * 14) * pow(1 - t, 0.7) * 0.42;
   }

@@ -69,7 +69,7 @@ class WorldFx {
   const WorldFx(this.at, this.start, {this.berries = 0, this.hearts = false, this.apple = false, this.need, this.helper});
 }
 
-const crystalColors = {ZotBoss.stump: Color(0xFF7BE05A), ZotBoss.kraken: Color(0xFF55C8FF), ZotBoss.volcano: Color(0xFFFF8A3A)};
+const crystalColors = {ZotBoss.stump: Color(0xFF7BE05A), ZotBoss.kraken: Color(0xFF55C8FF), ZotBoss.volcano: Color(0xFFFF8A3A), ZotBoss.owl: Color(0xFFFFD84A), ZotBoss.rex: Color(0xFFC9A070), ZotBoss.dragon: Color(0xFFE08AFF)};
 
 class ZotWorldArt {
   final ZotWorld world;
@@ -187,7 +187,7 @@ class ZotWorldArt {
     final lead = save.lead;
     if (lead != null) {
       final afraid = world.wilds.any((w) => tooStrong(w.level) && w.pos.distanceTo(world.hero) < 3.6);
-      things.add((y: buddy.dy, draw: (c) => z.zot(c, lead.kind, buddy, const [0.58, 0.68, 0.74][lead.kind.stage], time: time * (world.walking ? 2 : 1), faceLeft: world.buddyLeft, mood: lead.tired ? ZotMood.tired : (afraid ? ZotMood.scared : ZotMood.normal))));
+      things.add((y: buddy.dy, draw: (c) => z.zot(c, lead.kind, buddy, const [0.58, 0.68, 0.74, 0.76][lead.kind.stage], time: time * (world.walking ? 2 : 1), faceLeft: world.buddyLeft, mood: lead.tired ? ZotMood.tired : (afraid ? ZotMood.scared : ZotMood.normal))));
     }
     things.add((y: hero.dy, draw: (c) => z.hero(c, hero, 0.82, time: time, walk: world.walking ? time * 2.1 : null, faceLeft: world.left)));
     things.sort((p, q) => p.y.compareTo(q.y));
@@ -246,7 +246,7 @@ class ZotWorldArt {
     var i = 0;
     for (final b in ZotBoss.values) {
       for (var n = 0; n < min(save.winsOver(b), 3); n++, i++) {
-        final o = Offset(-1.2 - (i % 3) * 0.5 - (i ~/ 3) * 0.16, 0.2 + (i ~/ 3) * 0.42), col = crystalColors[b]!;
+        final o = Offset(-1.15 - (i % 6) * 0.4 - (i ~/ 6) * 0.14, 0.2 + (i ~/ 6) * 0.44), col = crystalColors[b]!;
         glow(c, o - const Offset(0, 0.4), 0.5, 0.6, tint(col, 0.3).withValues(alpha: 0.53));
         solid(c, polygon([o, o + const Offset(-0.2, -0.3), o + const Offset(-0.1, -0.85), o + const Offset(0.1, -0.85), o + const Offset(0.2, -0.3)]), col, edge: 0.04);
         c.drawLine(o + const Offset(-0.06, -0.72), o + const Offset(-0.1, -0.32), line(const Color(0xCCFFFFFF), 0.05));

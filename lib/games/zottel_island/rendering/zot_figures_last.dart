@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../models/zot_species.dart';
 import 'zot_brush.dart';
+import 'zot_figures_storm.dart' show boltShape;
 import 'zot_pen.dart';
 
 /// The last step of every figure: the grown one with everything it dreams of.
@@ -175,9 +176,147 @@ void drawLast(ZotPen p, ZotKind kind, void Function() body) {
       body();
       _crown(c, 0.05, -1.08, 0.5, const Color(0xFFB07BFF), pearls: true);
       _orbit(c, p, (i) => _note(c, const [Color(0xFFFF6FB0), Color(0xFF6C7BE8), Color(0xFFFFB82E)][i % 3]));
+    case ZotKind.leuchtturmo:
+      // The light turns around him
+      for (final s in const [-1.0, 1.0]) {
+        at(c, 0, -1.2, () => c.drawPath(polygon([Offset.zero, Offset(s * 1.7, -0.42), Offset(s * 1.7, 0.42)]), fill(Color.fromRGBO(255, 243, 150, 0.45 + p.wave(2, s) * 0.25))), turn: p.wave(2) * 0.2);
+      }
+      for (var i = 0; i < 5; i++) {
+        solid(c, polygon([Offset(-1.15 + i * 0.02, 0.98 - i * 0.2), Offset(1.15 - i * 0.02, 0.98 - i * 0.2), Offset(1.1 - i * 0.03, 0.78 - i * 0.2), Offset(-1.1 + i * 0.03, 0.78 - i * 0.2)]), i.isEven ? const Color(0xFFF0483F) : Colors.white, edge: 0.05);
+      }
+      body();
+      _swirl(c, const Offset(-1.2, 0.86), 0.36, t, const Color(0xFF8FE0FF));
+      _swirl(c, const Offset(1.25, 0.86), 0.36, t + 1, const Color(0xFF8FE0FF));
+      _crown(c, 0, -1.3, 0.42, const Color(0xFF55B8FF));
+    case ZotKind.gewitterich:
+      for (final (i, (x, y, r)) in const [(-1.15, -0.75, 0.5), (1.15, -0.75, 0.5), (0.0, -1.3, 0.6)].indexed) {
+        solid(c, fluff(r, r * 0.7, 8, bump: 0.22).shift(Offset(x + p.wave(2, i * 2.0) * 0.06, y)), const Color(0xFF4F5894), edge: 0.06);
+      }
+      body();
+      for (final (x, y, h, a) in const [(-1.5, -0.1, 0.72, 0.3), (1.5, -0.1, 0.72, -0.3), (-0.95, -1.45, 0.5, -0.4), (0.95, -1.45, 0.5, 0.4)]) {
+        _bolt(c, x, y, h, a, sin(t * 6 + x * 3) > -0.5);
+      }
+      _crown(c, 0.06, -1.2, 0.5, const Color(0xFFFFE25E), tall: true);
+    case ZotKind.donneraal:
+      _rays(c, const Offset(0.2, -0.3), 1.8, const Color(0x77FFF3A0), t);
+      for (final s in const [-1.0, 1.0]) {
+        _wing(c, 0.25 + s * 0.3, -0.05, s, 1.35, const [Color(0xFFFFF6B0), Color(0xFF7FF0DC), Color(0xFF2FB8C8)], p.wave(4) * 0.12 + beat * 0.35);
+      }
+      body();
+      _orbit(c, p, (i) => at(c, 0, 0, () => boltShape(c), sx: 0.18, turn: i * 0.7));
+      _crown(c, 0.32, -1.2, 0.42, const Color(0xFFFF6B6B));
+    case ZotKind.blitzkoenigin:
+      _cape(c, p, 0.0, 0.0, 1.05, const Color(0xFF7A3FB0));
+      body();
+      // A comb of honey as a halo
+      for (var i = 0; i < 5; i++) {
+        final a = -pi * 0.86 + i * pi * 0.18, o = Offset(0.42 + cos(a) * 1.05, -0.5 + sin(a) * 0.98);
+        solid(c, polygon([for (var k = 0; k < 6; k++) o + Offset.fromDirection(k * pi / 3 + pi / 6, 0.2)]), const Color(0xFFFFB82E), edge: 0.045);
+      }
+      _crown(c, 0.46, -1.1, 0.46, const Color(0xFFB07BFF), pearls: true);
+      _staff(c, p, 1.3, 0.95, 1.35, () => at(c, 0, 0, () => boltShape(c), sx: 0.32));
+      _sparkle(c, p, const Color(0xFFFFF3A8));
+    case ZotKind.gewitterdrache:
+      for (final (i, col) in const [Color(0xFFFF6B6B), Color(0xFFFFC62E), Color(0xFF7FD657), Color(0xFF55B8FF)].indexed) {
+        c.drawPath(Path()..moveTo(-1.8, 0.6 + i * 0.11)..cubicTo(-1.0, -0.2 + i * 0.11 + p.wave(2) * 0.1, -0.6, 1.0 + i * 0.09, 0.2, 0.62 + i * 0.08), line(col, 0.12));
+      }
+      for (final s in const [-1.0, 1.0]) {
+        _wing(c, s * 0.3, -0.1, s, 1.6, const [Color(0xFFFFF0A0), Color(0xFFFFB12E), Color(0xFFF0603A)], p.wave(4) * 0.1 + beat * 0.3);
+      }
+      body();
+      _bolt(c, -1.3, 0.35, 0.6, -0.3, sin(t * 6) > -0.4);
+      _bolt(c, 1.35, 0.35, 0.6, 0.3, sin(t * 6 + 3) > -0.4);
+      _crown(c, 0.16, -1.0, 0.42, const Color(0xFF55C8FF));
+    case ZotKind.palastschneck:
+      for (final (x, h, col) in const [(-1.15, 1.35, Color(0xFFB07BFF)), (0.24, 1.35, Color(0xFF6FC0FF)), (-0.44, 1.75, Color(0xFFFF7AB8))]) {
+        _tower(c, x, 0.05, h, col, p.wave(4, x));
+      }
+      body();
+      for (final (x, col) in const [(-1.0, Color(0xFFFF5A7A)), (-0.2, Color(0xFF55C8FF))]) {
+        _gem(c, x, 0.88, 0.13, col);
+      }
+      _crown(c, 0.7, -0.68, 0.36, const Color(0xFFB07BFF));
+      _sparkle(c, p, Colors.white);
+    case ZotKind.tunnelkoenig:
+      _cape(c, p, 0, -0.3, 1.25, const Color(0xFFB0432E));
+      for (final (x, h, a, col) in const [(-0.9, 0.8, -0.5, Color(0xFFFFC62E)), (0.95, 0.8, 0.5, Color(0xFF7FC8FF)), (-0.6, 1.0, -0.25, Color(0xFFFF8AB8))]) {
+        at(c, x, -0.5, () => _crystal(c, h, col), turn: a);
+      }
+      body();
+      _crown(c, 0.02, -1.22, 0.44, const Color(0xFFF0483F));
+      for (final (x, col) in const [(-0.5, Color(0xFFFF5A7A)), (0.56, Color(0xFF7BE05A))]) {
+        _gem(c, x, 0.52, 0.11, col);
+      }
+    case ZotKind.gipfelbock:
+      // Snowy peaks on his back
+      for (final (x, y, h) in const [(-1.05, 0.05, 0.95), (-0.12, 0.0, 0.9), (-0.6, 0.0, 1.45)]) {
+        solid(c, polygon([Offset(x - h * 0.45, y), Offset(x, y - h), Offset(x + h * 0.45, y)]), const Color(0xFF7F88A8), edge: 0.06);
+        solid(c, polygon([Offset(x - h * 0.17, y - h * 0.62), Offset(x, y - h), Offset(x + h * 0.17, y - h * 0.62), Offset(x + h * 0.05, y - h * 0.52), Offset(x - h * 0.06, y - h * 0.6)]), Colors.white, edge: 0.035);
+      }
+      body();
+      for (var i = 0; i < 7; i++) {
+        final k = (t / kZotLoop + i / 7) % 1;
+        c.drawCircle(Offset(sin(i * 2.3) * 1.5 + sin(k * 6) * 0.1, -1.5 + k * 2.3), 0.055, fill(Colors.white));
+      }
+      _crown(c, 0.54, -1.08, 0.36, const Color(0xFF7FC8FF));
+    case ZotKind.koenigsosaurus:
+      _cape(c, p, -0.2, -0.2, 1.3, const Color(0xFFD8344A));
+      for (final (x, h, a) in const [(-1.15, 0.7, -0.6), (-0.8, 0.95, -0.35), (-0.4, 0.8, -0.1)]) {
+        at(c, x, -0.1, () => _crystal(c, h, const Color(0xFFFF9A3A)), turn: a);
+      }
+      body();
+      _crown(c, 0.46, -1.24, 0.5, const Color(0xFF58B947), tall: true);
+      _cracks(c, const [Offset(-0.7, 0.3)], p);
+    case ZotKind.schatzwaechter:
+      _rays(c, const Offset(0, -0.2), 1.8, const Color(0x88FFF0A0), t);
+      for (final (x, h, a, col) in const [(-0.85, 1.05, -0.6, Color(0xFFFFC62E)), (0.85, 1.05, 0.6, Color(0xFFFFC62E)), (-0.5, 1.2, -0.3, Color(0xFF7BE0A8)), (0.5, 1.2, 0.3, Color(0xFF7BE0A8))]) {
+        at(c, x, -0.3, () => _crystal(c, h, col), turn: a);
+      }
+      body();
+      _crown(c, 0.08, -1.14, 0.48, const Color(0xFFFF4F7A), pearls: true);
+      _orbit(c, p, (i) => _gem(c, 0, 0, 0.13, const [Color(0xFFFF5A7A), Color(0xFF55C8FF), Color(0xFF7BE05A), Color(0xFFFFC62E), Color(0xFFB07BFF)][i]));
     default:
       body();
   }
+}
+
+/// The highest step: the strong one with the night sky in its fur, a ring of
+/// light and a big star behind it.
+void drawStar(ZotPen p, ZotKind kind, void Function() body) {
+  final c = p.canvas, t = p.time, col = kind.element.color, all = const Rect.fromLTRB(-2, -2.3, 2.4, 1.4);
+  glow(c, const Offset(0, -0.3), 1.9, 1.9, const Color(0xBB4A3FB0));
+  at(c, 0, -0.35, () {
+    solid(c, starPath(Offset.zero, 1.85 + p.punch * 0.1, inner: 0.62), const Color(0xFFFFD84A), edge: 0.07);
+    final sky = starPath(Offset.zero, 1.56, inner: 0.62);
+    c.drawPath(sky, vertical(sky.getBounds(), const Color(0xFF2B2A7A), Color.lerp(const Color(0xFF6A4FD0), col, 0.35)!));
+    for (var i = 0; i < 16; i++) {
+      final o = Offset.fromDirection(i * 2.4, 0.5 + i * 0.05);
+      c.drawPath(starPath(o, 0.07 + 0.05 * p.wave(4, i * 1.3).abs(), points: 4, inner: 0.35), fill(Colors.white));
+    }
+  }, turn: p.wave(2) * 0.06);
+  void ring(bool front) => at(c, 0, 0.35, () {
+        final r = Rect.fromCenter(center: Offset.zero, width: 3.5, height: 0.95);
+        c.drawArc(r, front ? 0 : pi, pi, false, line(shade(col, 0.45), 0.2));
+        c.drawArc(r, front ? 0 : pi, pi, false, line(const Color(0xFFFFE98A), 0.12));
+        for (var i = 0; i < 6; i++) {
+          final a = t + i * pi / 3, y = sin(a);
+          if (front != (y > 0)) continue;
+          c.drawPath(starPath(Offset(cos(a) * 1.75, y * 0.475), 0.15), fill(Colors.white));
+        }
+      }, turn: -0.12);
+  ring(false);
+  c.saveLayer(all, Paint());
+  body();
+  c.drawRect(all, Paint()
+    ..blendMode = BlendMode.srcATop
+    ..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x004A3FD0), Color(0x334A3FD0), Color(0xB03A2FB0)], stops: [0.5, 0.72, 0.95]).createShader(all));
+  for (var i = 0; i < 18; i++) {
+    final o = Offset(sin(i * 2.4) * 1.5, 0.95 - (i * 0.37 % 1) * 0.6), k = 0.035 + 0.03 * p.wave(4, i * 1.3).abs();
+    c.drawPath(starPath(o, k * 2, points: 4, inner: 0.35), Paint()..color = Colors.white..blendMode = BlendMode.srcATop);
+  }
+  c.restore();
+  ring(true);
+  _sparkle(c, p, const Color(0xFFFFF6C0));
 }
 
 /// Feathers or flames in three rows. [s] is the side it grows to.

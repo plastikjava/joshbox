@@ -5,6 +5,8 @@ import 'zot_brush.dart';
 import 'zot_figures_beach.dart';
 import 'zot_figures_last.dart';
 import 'zot_figures_meadow.dart';
+import 'zot_figures_stone.dart';
+import 'zot_figures_storm.dart';
 import 'zot_figures_volcano.dart';
 import 'zot_pen.dart';
 
@@ -25,7 +27,8 @@ void drawZot(
   canvas.save();
   canvas.translate(foot.dx, foot.dy);
   canvas.scale(size);
-  final flies = const [ZotKind.fackelfalter, ZotKind.blubbi, ZotKind.quallala, ZotKind.sonnenfalter, ZotKind.quallissima].contains(kind);
+  final flies = const [ZotKind.fackelfalter, ZotKind.blubbi, ZotKind.quallala, ZotKind.sumsi, ZotKind.wolki, ZotKind.flatti].contains(kind) ||
+      const [ZotKind.fackli, ZotKind.qualli, ZotKind.wolki, ZotKind.sumsi, ZotKind.flatti].contains(kind.small) && kind.grown;
   if (shadow) glow(canvas, Offset(0, flies ? 0.1 : -0.02), kind.grown ? 1.2 : 0.95, 0.24, const Color(0x77201038));
   final breathe = p.wave(4) * (mood == ZotMood.tired ? 0.03 : 0.012);
   canvas.scale(faceLeft ? -1 : 1, 1);
@@ -39,10 +42,14 @@ void drawZot(
   if (flies && mood != ZotMood.tired) canvas.translate(0, -0.28 + p.wave(2) * 0.06);
   canvas.scale(1 - breathe, 1 + breathe);
   canvas.translate(0, -1);
-  if (kind.stage == 2) {
-    drawLast(p, kind, () => _body(p, kind.small.next));
-  } else {
-    _body(p, kind);
+  final grown = kind.small.next, strong = grown.next;
+  switch (kind.stage) {
+    case 3:
+      drawStar(p, kind, () => drawLast(p, strong, () => _body(p, grown)));
+    case 2:
+      drawLast(p, kind, () => _body(p, grown));
+    default:
+      _body(p, kind);
   }
   canvas.restore();
   if (mood == ZotMood.tired) {
@@ -115,6 +122,46 @@ void _body(ZotPen p, ZotKind kind) {
       drawQualli(p);
     case ZotKind.quallala:
       drawQuallala(p);
+    case ZotKind.birni:
+      drawBirni(p);
+    case ZotKind.laterno:
+      drawLaterno(p);
+    case ZotKind.wolki:
+      drawWolki(p);
+    case ZotKind.grummelwolk:
+      drawGrummelwolk(p);
+    case ZotKind.kribbli:
+      drawKribbli(p);
+    case ZotKind.kribbelaal:
+      drawKribbelaal(p);
+    case ZotKind.sumsi:
+      drawSumsi(p);
+    case ZotKind.brummblitz:
+      drawBrummblitz(p);
+    case ZotKind.flatti:
+      drawFlatti(p);
+    case ZotKind.sturmdrachen:
+      drawSturmdrachen(p);
+    case ZotKind.schnecki:
+      drawSchnecki(p);
+    case ZotKind.kristallschneck:
+      drawKristallschneck(p);
+    case ZotKind.buddli:
+      drawBuddli(p);
+    case ZotKind.bohrwurf:
+      drawBohrwurf(p);
+    case ZotKind.boeckli:
+      drawBoeckli(p);
+    case ZotKind.steinbock:
+      drawSteinbock(p);
+    case ZotKind.schluepfi:
+      drawSchluepfi(p);
+    case ZotKind.stampfosaurus:
+      drawStampfosaurus(p);
+    case ZotKind.juwelchen:
+      drawJuwelchen(p);
+    case ZotKind.diamanto:
+      drawDiamanto(p);
     default:
       break; // the last ones are drawn from these
   }
@@ -158,11 +205,31 @@ const _heads = <ZotKind, (double, double, double)>{
   ZotKind.radieska: (0.06, -0.32, 0.9),
   ZotKind.qualli: (0.04, -0.04, 0.84),
   ZotKind.quallala: (0.05, -0.2, 1.02),
+  ZotKind.birni: (0.04, -0.2, 0.9),
+  ZotKind.laterno: (0.05, -0.2, 0.95),
+  ZotKind.wolki: (0.04, -0.1, 0.88),
+  ZotKind.grummelwolk: (0.06, -0.3, 1.05),
+  ZotKind.kribbli: (0.18, -0.16, 0.78),
+  ZotKind.kribbelaal: (0.38, -0.5, 0.95),
+  ZotKind.sumsi: (0.36, -0.08, 0.76),
+  ZotKind.brummblitz: (0.5, -0.38, 0.92),
+  ZotKind.flatti: (0.1, -0.12, 0.76),
+  ZotKind.sturmdrachen: (0.2, -0.36, 0.84),
+  ZotKind.schnecki: (0.46, 0.06, 0.72),
+  ZotKind.kristallschneck: (0.68, -0.1, 0.86),
+  ZotKind.buddli: (0.06, -0.14, 0.84),
+  ZotKind.bohrwurf: (0.06, -0.34, 0.98),
+  ZotKind.boeckli: (0.4, -0.14, 0.78),
+  ZotKind.steinbock: (0.52, -0.46, 0.98),
+  ZotKind.schluepfi: (0.14, -0.26, 0.82),
+  ZotKind.stampfosaurus: (0.56, -0.32, 0.98),
+  ZotKind.juwelchen: (0.04, -0.02, 0.9),
+  ZotKind.diamanto: (0.08, -0.66, 0.8),
 };
 
 /// Only the face, inside a round frame of radius [r].
 void drawZotFace(Canvas canvas, ZotKind kind, Offset o, double r, {double time = 0.5, ZotMood mood = ZotMood.normal, Color? back}) {
-  final last = kind.stage == 2;
+  final last = kind.stage >= 2;
   final (x, y0, head0) = _heads[last ? kind.small.next : kind]!;
   // Room for the crown
   final y = y0 - (last ? 0.2 : 0), head = head0 * (last ? 1.22 : 1);

@@ -7,7 +7,11 @@ enum ZotPuzzle {
   memory('Paare finden'),
   shadow('Wem gehört der Schatten?'),
   melody('Nachsingen'),
-  pipes('Wasser marsch');
+  pipes('Wasser marsch'),
+  odd('Wer ist anders?'),
+  count('Wie viele?'),
+  row('Wer kommt als Nächstes?'),
+  swap('Bild zusammensetzen');
 
   final String label;
   const ZotPuzzle(this.label);
@@ -75,6 +79,42 @@ class ZotSecret {
     'cave2': [
       ZotSecret('c2_dig', SecretKind.dig, 10.6, 5.6, berries: 20, apples: 2),
       ZotSecret('c2_puzzle', SecretKind.puzzle, 23.0, 5.0, puzzle: ZotPuzzle.pipes, level: 3, gift: ZotTreasure.crown),
+    ],
+    'storm': [
+      ZotSecret('s_dig1', SecretKind.dig, 3.4, 14.4, gift: ZotTreasure.umbrella),
+      ZotSecret('s_dig2', SecretKind.dig, 34.6, 14.8, berries: 24, apples: 3),
+      ZotSecret('s_gate', SecretKind.gate, 25.6, 11.4, need: ZotElement.stone, gift: ZotTreasure.battery),
+      ZotSecret('s_puzzle1', SecretKind.puzzle, 12.6, 10.6, puzzle: ZotPuzzle.odd, berries: 24),
+      ZotSecret('s_puzzle2', SecretKind.puzzle, 33.8, 6.2, puzzle: ZotPuzzle.count, berries: 24, apples: 1),
+      ZotSecret('s_cave', SecretKind.cave, 16.8, 2.9, need: ZotElement.bolt),
+    ],
+    'cave3': [
+      ZotSecret('c3_dig', SecretKind.dig, 10.4, 5.4, berries: 26, apples: 2),
+      ZotSecret('c3_puzzle', SecretKind.puzzle, 23.0, 5.2, puzzle: ZotPuzzle.row, gift: ZotTreasure.honey),
+    ],
+    'dino': [
+      ZotSecret('d_dig1', SecretKind.dig, 3.2, 14.6, gift: ZotTreasure.shovel),
+      ZotSecret('d_dig2', SecretKind.dig, 22.6, 2.8, berries: 30, apples: 3),
+      ZotSecret('d_gate', SecretKind.gate, 29.4, 14.6, need: ZotElement.leaf, gift: ZotTreasure.drum),
+      ZotSecret('d_puzzle1', SecretKind.puzzle, 9.9, 6.9, puzzle: ZotPuzzle.swap, berries: 30),
+      ZotSecret('d_puzzle2', SecretKind.puzzle, 27.6, 5.5, puzzle: ZotPuzzle.odd, level: 2, berries: 30, apples: 1),
+      ZotSecret('d_cave', SecretKind.cave, 17.2, 3.0, need: ZotElement.stone),
+    ],
+    'cave4': [
+      ZotSecret('c4_dig', SecretKind.dig, 4.4, 11.4, berries: 32, apples: 2),
+      ZotSecret('c4_puzzle', SecretKind.puzzle, 23.0, 5.2, puzzle: ZotPuzzle.count, level: 2, gift: ZotTreasure.fang),
+    ],
+    'sky': [
+      ZotSecret('w_dig1', SecretKind.dig, 3.6, 14.4, gift: ZotTreasure.pillow),
+      ZotSecret('w_dig2', SecretKind.dig, 26.8, 2.9, berries: 36, apples: 3),
+      ZotSecret('w_gate', SecretKind.gate, 34.8, 14.6, need: ZotElement.fire, gift: ZotTreasure.clock),
+      ZotSecret('w_puzzle1', SecretKind.puzzle, 10.4, 7.7, puzzle: ZotPuzzle.row, level: 2, berries: 36),
+      ZotSecret('w_puzzle2', SecretKind.puzzle, 29.4, 7.6, puzzle: ZotPuzzle.memory, level: 3, berries: 36, apples: 1),
+      ZotSecret('w_cave', SecretKind.cave, 20.8, 2.9, need: ZotElement.bolt),
+    ],
+    'cave5': [
+      ZotSecret('c5_dig', SecretKind.dig, 10.6, 5.6, berries: 40, apples: 3),
+      ZotSecret('c5_puzzle', SecretKind.puzzle, 23.0, 5.0, puzzle: ZotPuzzle.swap, level: 3, gift: ZotTreasure.rainbow),
     ],
   };
 }

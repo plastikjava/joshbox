@@ -4,11 +4,15 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:joshbox/games/zottel_island/models/zot_area.dart';
 import 'package:joshbox/games/zottel_island/models/zot_species.dart';
 import 'package:joshbox/games/zottel_island/rendering/zot_battle_art.dart';
 import 'package:joshbox/games/zottel_island/rendering/zot_bosses.dart';
+import 'package:joshbox/games/zottel_island/rendering/zot_bosses_more.dart';
+import 'package:joshbox/games/zottel_island/rendering/zot_brush.dart';
 import 'package:joshbox/games/zottel_island/rendering/zot_figures.dart';
 import 'package:joshbox/games/zottel_island/rendering/zot_sprites.dart';
+import 'package:joshbox/games/zottel_island/rendering/zot_symbols.dart';
 import 'world_sample.dart';
 
 final _out = Platform.environment['ZOT_OUT'] ?? 'build/zottel';
@@ -57,12 +61,74 @@ void main() {
     }),
     'letzte': (const Size(2000, 1290), 1, (c) {
       _sheet(c, const Size(2000, 1290));
-      for (final k in ZotKind.values.skip(30)) {
+      for (final k in ZotKind.values.skip(30).take(15)) {
         final n = k.index - 30;
         drawZot(c, k, Offset(190.0 + n % 5 * 400, 395 + n ~/ 5 * 430), 125);
       }
-      for (final (i, k) in ZotKind.values.skip(30).indexed) {
+      for (final (i, k) in ZotKind.values.skip(30).take(15).indexed) {
         drawZotFace(c, k, Offset(40.0 + i * 70, 30), 28);
+      }
+    }),
+    'neu2': (const Size(2000, 1720), 1, (c) {
+      _sheet(c, const Size(2000, 1720));
+      for (final k in ZotKind.values.skip(45).take(20)) {
+        final i = k.index - 45, n = i ~/ 2;
+        drawZot(c, k, Offset(200.0 + n % 5 * 400, (k.grown ? 800 : 370) + (n ~/ 5) * 860), k.grown ? 128 : 112);
+      }
+    }),
+    'letzte2': (const Size(2000, 900), 1, (c) {
+      _sheet(c, const Size(2000, 900));
+      for (final k in ZotKind.values.skip(65).take(10)) {
+        final n = k.index - 65;
+        drawZot(c, k, Offset(200.0 + n % 5 * 400, 420 + n ~/ 5 * 440), 130);
+      }
+    }),
+    'sterne': (const Size(2000, 2150), 1, (c) {
+      _sheet(c, const Size(2000, 2150));
+      for (final k in ZotKind.values.skip(75)) {
+        final n = k.index - 75;
+        drawZot(c, k, Offset(200.0 + n % 5 * 400, 395 + n ~/ 5 * 430), 125);
+      }
+    }),
+    'posen2': (const Size(1800, 1000), 1, (c) {
+      _sheet(c, const Size(1800, 1000));
+      for (final (n, k) in ZotKind.values.skip(45).take(20).indexed) {
+        for (final (i, (attack, mood)) in const [(0.5, ZotMood.normal), (0.0, ZotMood.hurt), (0.0, ZotMood.tired), (0.0, ZotMood.joy)].indexed) {
+          drawZot(c, k, Offset(60.0 + n % 10 * 180 + i ~/ 9, 130.0 + (n ~/ 10 * 4 + i) * 122), 42, attack: attack, mood: mood);
+        }
+        drawZotFace(c, k, Offset(140.0 + n % 10 * 180, 60.0 + n ~/ 10 * 488), 32);
+      }
+    }),
+    'bosse2': (const Size(1800, 1300), 1, (c) {
+      _sheet(c, const Size(1800, 1300));
+      for (final (i, b) in const [ZotBoss.owl, ZotBoss.rex, ZotBoss.dragon].indexed) {
+        drawBoss(c, b, Offset(300.0 + i * 600, 580), 200);
+        drawBoss(c, b, Offset(160.0 + i * 600, 1150), 130, shell: true, heat: 2, element: ZotElement.fire);
+        drawBoss(c, b, Offset(450.0 + i * 600, 1150), 130, mood: ZotMood.joy, element: ZotElement.bolt);
+      }
+    }),
+    'zeichen': (const Size(1800, 500), 1, (c) {
+      _sheet(c, const Size(1800, 500));
+      void put(int i, double y, void Function() draw) {
+        c.save();
+        c.translate(60.0 + i * 98, y);
+        c.scale(40);
+        draw();
+        c.restore();
+      }
+
+      for (final t in ZotTreasure.values) {
+        put(t.index, 60, () => treasureSign(c, t));
+        put(t.index, 160, () => effectSigns(t).first(c));
+      }
+      for (final t in ZotCharm.values) {
+        put(t.index, 260, () => charmSign(c, t));
+      }
+      for (final t in ZotElement.values) {
+        put(12 + t.index, 260, () => elementSign(c, t, Offset.zero, 1));
+      }
+      for (final (i, a) in [...ZotArea.all, ...ZotArea.caves].indexed) {
+        put(i, 380, () => areaSign(c, a.theme, a.index));
       }
     }),
     'figuren': (const Size(2040, 860), 1, (c) {

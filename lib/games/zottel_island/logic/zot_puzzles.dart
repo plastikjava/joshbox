@@ -177,3 +177,140 @@ class PipesGame {
 
   bool get solved => wet.contains(to * cols + cols - 1) && pipes[to * cols + cols - 1] & 2 != 0;
 }
+
+/// Games with one right answer per round. Wrong ones only turn gray.
+abstract class RoundGame {
+  final int rounds;
+  int round = 0, answer = 0;
+  final Set<int> wrong = {};
+  RoundGame(this.rounds);
+
+  int get choices;
+  void _deal();
+  bool get solved => round >= rounds;
+
+  bool tap(int i) {
+    if (solved || i != answer) {
+      wrong.add(i);
+      return false;
+    }
+    round++;
+    return true;
+  }
+
+  void next() {
+    if (solved) return;
+    wrong.clear();
+    _deal();
+  }
+}
+
+List<ZotKind> _some(int n, Random r) => ([for (final k in ZotKind.values) if (k.stage < 2) k]..shuffle(r)).fold(<ZotKind>[], (l, k) => l.length < n && !l.any((o) => o.familyIndex == k.familyIndex) ? (l..add(k)) : l);
+
+/// All look the same but one. Later it is only its face.
+class OddGame extends RoundGame {
+  final int level;
+  final Random _r;
+  late ZotKind usual, odd;
+
+  /// Same figure, only sad instead of happy.
+  bool get byFace => usual == odd;
+  OddGame(this.level, this._r) : super(3) {
+    _deal();
+  }
+
+  @override
+  int get choices => const [4, 6, 8][level - 1];
+
+  @override
+  void _deal() {
+    final two = _some(2, _r);
+    usual = two[0];
+    odd = level > 1 && round > 0 ? usual : two[1];
+    answer = _r.nextInt(choices);
+  }
+}
+
+/// Count the figures, then choose the number with dots.
+class CountGame extends RoundGame {
+  final int level;
+  final Random _r;
+  late ZotKind kind, other;
+  late int number, others; // others only want to confuse
+  late List<int> options;
+  CountGame(this.level, this._r) : super(3) {
+    _deal();
+  }
+
+  @override
+  int get choices => 3;
+
+  @override
+  void _deal() {
+    final two = _some(2, _r);
+    kind = two[0];
+    other = two[1];
+    number = 2 + _r.nextInt(const [3, 5, 6][level - 1]) + (level > 1 ? 1 : 0);
+    others = level == 1 ? 0 : 1 + _r.nextInt(2);
+    final first = number - _r.nextInt(3);
+    options = [for (var i = 0; i < 3; i++) max(1, first) + i];
+    answer = options.indexOf(number);
+  }
+
+  /// Who stands where, mixed.
+  late final Map<int, List<bool>> _mixed = {};
+  List<bool> get crowd => _mixed[round] ??= [for (var i = 0; i < number; i++) true, for (var i = 0; i < others; i++) false]..shuffle(_r);
+}
+
+/// A row that repeats. Who is next?
+class RowGame extends RoundGame {
+  final int level;
+  final Random _r;
+  late List<ZotKind> row, options;
+  RowGame(this.level, this._r) : super(3) {
+    _deal();
+  }
+
+  @override
+  int get choices => 3;
+
+  @override
+  void _deal() {
+    final k = _some(3, _r);
+    final patterns = level == 1 ? const [[0, 1]] : (level == 2 ? const [[0, 0, 1], [0, 1, 1], [0, 1, 2]] : const [[0, 1, 2], [0, 1, 1, 2], [0, 0, 1, 2]]);
+    final p = patterns[_r.nextInt(patterns.length)], length = p.length == 2 ? 5 : p.length + 2 + _r.nextInt(2);
+    row = [for (var i = 0; i < length; i++) k[p[i % p.length]]];
+    options = [...k]..shuffle(_r);
+    answer = options.indexOf(k[p[length % p.length]]);
+  }
+}
+
+/// A picture in pieces. Two taps swap two of them.
+class SwapGame {
+  final int cols, rows;
+  final ZotKind kind;
+  final List<int> pieces; // which piece lies at which place
+  int? held;
+  SwapGame(int level, Random r)
+      : cols = const [2, 3, 3][level - 1],
+        rows = const [2, 2, 3][level - 1],
+        kind = ZotKind.of(r.nextInt(ZotKind.families), level),
+        pieces = [for (var i = 0; i < const [4, 6, 9][level - 1]; i++) i] {
+    do {
+      pieces.shuffle(r);
+    } while ([for (var i = 0; i < pieces.length; i++) if (pieces[i] == i) i].length > 1);
+  }
+
+  bool get solved => held == null && [for (var i = 0; i < pieces.length; i++) pieces[i] == i].every((x) => x);
+
+  /// True when two pieces changed places.
+  bool tap(int i) {
+    final h = held;
+    held = h == null ? i : null;
+    if (h == null || h == i) return false;
+    final a = pieces[h];
+    pieces[h] = pieces[i];
+    pieces[i] = a;
+    return true;
+  }
+}

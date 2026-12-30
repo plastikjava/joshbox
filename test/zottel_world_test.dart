@@ -47,8 +47,14 @@ void main() {
     }
   });
 
-  test('friends of the meadow can open every gate there', () {
-    final lives = {for (final z in ZotArea.meadow.zones) for (final k in z.kinds) k.element};
+  test('friends met so far can open every gate', () {
+    final lives = <ZotElement>{};
+    for (final area in ZotArea.all) {
+      lives.addAll([for (final z in area.zones) for (final k in z.kinds) k.element]);
+      for (final a in [area, ZotArea.caves[area.index]]) {
+        expect(lives, containsAll([for (final o in ZotSecret.of(a)) if (o.need != null) o.need!]), reason: a.label);
+      }
+    }
     expect(lives, ZotElement.values.toSet());
   });
 

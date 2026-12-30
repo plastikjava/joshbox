@@ -74,7 +74,7 @@ class _Area {
 }
 
 /// The whole island from the first friend to the last boss.
-({List<_Area> areas, ZotSave save, bool done}) _journey(_Player who, int seed, {ZotKind? starter, int areas = 3}) {
+({List<_Area> areas, ZotSave save, bool done}) _journey(_Player who, int seed, {ZotKind? starter, int areas = 6}) {
   final r = Random(seed), save = ZotSave(), out = <_Area>[];
   save.welcome(starter ?? const [ZotKind.loewi, ZotKind.pfuetzel, ZotKind.russel][seed % 3], 1);
   for (final area in ZotArea.all.take(areas)) {
@@ -135,7 +135,7 @@ class _Area {
       if (who == _Player.child) {
         if (r.nextDouble() < 0.12) save.setTeam(r.nextInt(3), save.mons.keys.elementAt(r.nextInt(save.mons.length)));
       } else {
-        final good = save.mons.values.where((m) => m.kind.element.beats == area.guard.body.element).toList()..sort((x, y) => y.level.compareTo(x.level));
+        final good = save.mons.values.where((m) => m.kind.element.strong.contains(area.guard.body.element)).toList()..sort((x, y) => y.level.compareTo(x.level));
         if (good.isNotEmpty && who == _Player.pro) save.setTeam(0, good.first.kind);
       }
     }
@@ -150,7 +150,7 @@ void main() {
       const n = 200;
       final runs = [for (var s = 0; s < n; s++) _journey(who, s)];
       expect(runs.every((x) => x.done), isTrue, reason: 'nobody may get stuck');
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < ZotArea.all.length; i++) {
         final a = [for (final x in runs) x.areas[i]];
         final wins = a.fold(0, (s, x) => s + x.wins) / a.fold(0, (s, x) => s + x.normal), first = a.where((x) => x.first).length / n;
         final later = a.where((x) => x.second != 0), second = later.isEmpty ? 1.0 : later.where((x) => x.second > 0).length / later.length;
@@ -295,19 +295,19 @@ void main() {
     expect({for (final x in ZotArea.all) for (final c in x.chests) c.$3}, ZotCharm.values.toSet());
   });
 
-  test('three steps for every species, each at its level', () {
-    expect((ZotKind.values.length, ZotKind.smallOnes.length), (45, 15));
+  test('four steps for every species, each at its level', () {
+    expect((ZotKind.values.length, ZotKind.smallOnes.length), (100, 25));
     for (final small in ZotKind.smallOnes) {
       final m = ZotMon(small, level: 9);
       expect(m.grow(), isFalse);
       m.level = 10;
       expect((m.grow(), m.kind.stage, m.canGrow), (true, 1, false));
       m.level = 24;
-      expect((m.grow(), m.kind.stage, m.kind.next), (true, 2, m.kind));
+      expect((m.grow(), m.kind.stage, m.kind.next), (true, 2, small.family.last));
       expect((m.kind.small, m.kind.element, m.kind.trick), (small, small.element, small.trick));
-      m.level = 50;
-      expect(m.canGrow, isFalse);
-      expect(small.family.toSet(), hasLength(3));
+      m.level = 42;
+      expect((m.grow(), m.kind.stage, m.kind.next, m.canGrow), (true, 3, m.kind, false));
+      expect(small.family.toSet(), hasLength(4));
     }
     // The last step also comes back out of the save
     final save = ZotSave()..welcome(ZotKind.radi, 30);
@@ -389,7 +389,7 @@ void main() {
           expect(ZotGrowth.hp(k, l + 1, s), greaterThan(ZotGrowth.hp(k, l, s)));
           expect(ZotGrowth.attack(k, l + 1, s), greaterThan(ZotGrowth.attack(k, l, s)));
           if (s > 0) expect(ZotGrowth.hp(k, l, s), greaterThan(ZotGrowth.hp(k, l, s - 1)));
-          if (k.stage < 2) expect(ZotGrowth.hp(k.next, l, s), greaterThan(ZotGrowth.hp(k, l, s)));
+          if (!k.top) expect(ZotGrowth.hp(k.next, l, s), greaterThan(ZotGrowth.hp(k, l, s)));
         }
       }
     }
@@ -401,6 +401,56 @@ void main() {
     expect(effectOf(ZotElement.water, ZotElement.fire), 1.6);
     expect(effectOf(ZotElement.leaf, ZotElement.fire), 0.7);
     expect(effectOf(ZotElement.leaf, ZotElement.leaf), 1);
+  });
+
+  test('lightning and stone fit in, and everybody has somebody to fear', () {
+    expect(effectOf(ZotElement.bolt, ZotElement.water), 1.6);
+    expect(effectOf(ZotElement.stone, ZotElement.bolt), 1.6);
+    expect(effectOf(ZotElement.leaf, ZotElement.stone), 1.6);
+    expect(effectOf(ZotElement.bolt, ZotElement.stone), 0.7);
+    for (final e in ZotElement.values) {
+      expect((e.strong.isNotEmpty, e.weak.isNotEmpty, e.strong.contains(e)), (true, true, false));
+      expect(e.weak.every((x) => x.strong.contains(e)), isTrue);
+    }
+  });
+
+  test('the new charms and treasures help', () {
+    ZotBattle fight({ZotCharm? charm, Set<ZotTreasure> gear = const {}, ZotKind wild = ZotKind.moosel, int apples = 0, double health = 1}) =>
+        ZotBattle(team: [ZotMon(ZotKind.loewi, level: 10)..charm = charm..health = health], wild: wild, wildLevel: 10, apples: apples, gear: gear, rng: Random(1));
+    double after(ZotBattle b, ZotMove m) {
+      b.attack(m);
+      return b.mine.health;
+    }
+
+    expect(fight(charm: ZotCharm.magnet).catchChance, greaterThan(fight().catchChance));
+    expect(after(fight(gear: {ZotTreasure.umbrella}), ZotMove.paw), greaterThan(after(fight(), ZotMove.paw)));
+    expect(after(fight(charm: ZotCharm.drop, health: 0.6), ZotMove.paw), greaterThan(after(fight(health: 0.6), ZotMove.paw)));
+    expect(fight(gear: {ZotTreasure.battery}).energy, ZotBattle.maxEnergy);
+    final bell = fight(charm: ZotCharm.bell, health: 0.01)..attack(ZotMove.paw);
+    expect((bell.phase, bell.mine.health), (BattlePhase.choose, 0.4));
+    bell.mine.health = 0.01;
+    bell.attack(ZotMove.paw);
+    expect(bell.phase, BattlePhase.lost); // only once
+    double left(ZotBattle b) => (b..attack(ZotMove.element)).wildHp;
+    expect(left(fight(charm: ZotCharm.prism)), lessThan(left(fight())));
+    expect(left(fight(gear: {ZotTreasure.rainbow}, wild: ZotKind.pfuetzel)), lessThan(left(fight(wild: ZotKind.pfuetzel))));
+    final book = fight(charm: ZotCharm.book), before = book.energy;
+    book.attack(ZotMove.trick);
+    expect(book.energy, before);
+    double charge(Set<ZotTreasure> gear) => (fight(gear: gear)..attack(ZotMove.paw)).charge;
+    expect(charge({ZotTreasure.fang}), greaterThan(charge({})));
+    final save = ZotSave()..welcome(ZotKind.loewi, 5)..apples = 1..treasures.add(ZotTreasure.honey);
+    save.lead!.health = 0.1;
+    expect(save.useApple(save.lead!), isTrue);
+    expect(save.lead!.health, 1);
+  });
+
+  test('the dragon changes its element after every big blow', () {
+    final b = ZotBattle(team: [ZotMon(ZotKind.loewi, level: 70)..charm = ZotCharm.shell], wild: ZotBoss.dragon.body, wildLevel: 5, boss: ZotBoss.dragon, rng: Random(3))..heat = ZotBattle.maxHeat;
+    final before = b.wildElement;
+    b.attack(ZotMove.trick);
+    expect(b.wildElement, isNot(before));
+    expect(b.status.element, b.wildElement);
   });
 
   test('a wild figure gets dizzy first, and the second bubble always works', () {

@@ -212,8 +212,12 @@ void main() {
       await _put(t, size, ZotMapScreen(key: UniqueKey(), appState: s, sound: sound));
       await _run(t, 1);
       await _shot(t, '${tag}_9_karte');
-      s.zottel.bossWins[ZotBoss.kraken] = 1;
-      for (final area in [1, 2]) {
+      s.zottel.bossWins.addAll({for (final b in ZotBoss.values) b: 1});
+      s.zottel.bossWins.remove(ZotBoss.dragon);
+      for (final k in ZotKind.smallOnes) {
+        if (k.index > 40) s.zottel.welcome(k, 30);
+      }
+      for (final area in [1, 2, 3, 4, 5]) {
         s.zottel.area = area;
         await _put(t, size, ZotWorldScreen(key: UniqueKey(), appState: s, sound: sound));
         await _run(t, 1);
@@ -230,7 +234,7 @@ void main() {
         final boss = ZotBoss.values[area];
         final b = ZotBattle(team: s.zottel.teamMons, wild: boss.body, wildLevel: boss.level(0), boss: boss, apples: 2, rng: Random(1))
           ..shell = true
-          ..heat = area == 2 ? 3 : 0;
+          ..heat = area == 2 || area == 5 ? 3 : 0;
         for (final m in s.zottel.teamMons) {
           m.health = 0.6;
         }
@@ -242,6 +246,23 @@ void main() {
         await _shot(t, '${tag}_b${area}_trick');
         await _run(t, 5);
         await _shot(t, '${tag}_b${area}_nachher');
+      }
+      await _put(t, size, ZotMapScreen(key: UniqueKey(), appState: s, sound: sound));
+      await _run(t, 1);
+      await _shot(t, '${tag}_9_karte_voll');
+      s.zottel.known.addAll([for (final k in ZotKind.values) 'zot:${k.id}', for (final c in ZotCharm.values) 'charm:${c.name}', for (final x in ZotTreasure.values) 'treasure:${x.name}']);
+      s.zottel.charms.addAll(ZotCharm.values);
+      await _put(t, size, ZotTeamScreen(key: UniqueKey(), appState: s, sound: sound));
+      await _run(t, 1);
+      await _shot(t, '${tag}_c_team_voll');
+      await _put(t, size, ZotCareScreen(key: UniqueKey(), appState: s, sound: sound, start: ZotKind.loewi));
+      await _run(t, 1);
+      await _shot(t, '${tag}_8_voll');
+      await _put(t, size, ZotBookScreen(key: UniqueKey(), appState: s, sound: sound));
+      for (final k in BookChapter.values) {
+        await t.tapAt(t.getCenter(find.byKey(ValueKey(k))));
+        await _run(t, 1);
+        await _shot(t, '${tag}_9_voll_${k.name}');
       }
       await _put(t, size, ZotHelpScreen(key: UniqueKey(), appState: s, sound: sound));
       await _run(t, 1);

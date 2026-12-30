@@ -30,8 +30,8 @@ class ZotMapScreenState extends ZotState<ZotMapScreen> {
   int _noAt = 0;
 
   Rect spot(int i, Size size) {
-    final s = size.height / 800, r = min(150 * s, size.width * 0.125);
-    return Rect.fromCircle(center: Offset(size.width * const [0.24, 0.52, 0.79][i], const [500.0, 400.0, 330.0][i] * s), radius: r);
+    final s = size.height / 800, r = min(112 * s, size.width * 0.098);
+    return Rect.fromCircle(center: Offset(size.width * const [0.2, 0.42, 0.66, 0.85, 0.62, 0.38][i], const [565.0, 600.0, 575.0, 370.0, 205.0, 235.0][i] * s), radius: r);
   }
 
   void _tap(Offset p, Size size) {
@@ -57,13 +57,13 @@ class ZotMapScreenState extends ZotState<ZotMapScreen> {
         final o = Offset(rng.nextDouble() * size.width, rng.nextDouble() * size.height), w = (16 + rng.nextDouble() * 26) * s;
         c.drawPath(Path()..moveTo(o.dx, o.dy)..quadraticBezierTo(o.dx + w / 2, o.dy - 9 * s, o.dx + w, o.dy), line(const Color(0x77FFFFFF), 4 * s));
       }
-      final mid = Offset(size.width * 0.52, 430 * s);
-      Path island(double k) => fluff(size.width * 0.43 * k, 300 * s * k, 13, bump: 0.07).shift(mid);
+      final mid = Offset(size.width * 0.52, 415 * s);
+      Path island(double k) => fluff(size.width * 0.475 * k, 372 * s * k, 15, bump: 0.07).shift(mid);
       c.drawPath(island(1.05), fill(const Color(0x88FFFFFF)));
       c.drawPath(island(1), fill(const Color(0xFFF7DFA2)));
       c.drawPath(island(0.93), fill(const Color(0xFF9ADB62)));
       final way = Path()..moveTo(spot(0, size).center.dx, spot(0, size).center.dy);
-      for (var i = 1; i < 3; i++) {
+      for (var i = 1; i < ZotArea.all.length; i++) {
         final a = spot(i - 1, size).center, b = spot(i, size).center;
         way.quadraticBezierTo((a.dx + b.dx) / 2, a.dy + 60 * s, b.dx, b.dy);
       }

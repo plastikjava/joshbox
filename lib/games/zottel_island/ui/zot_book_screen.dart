@@ -56,15 +56,15 @@ class ZotBookScreenState extends ZotState<ZotBookScreen> {
 
   /// The figures share one place for their whole family.
   bool get _families => chapter == BookChapter.zottel;
-  int get places => _families ? entries.length ~/ 3 : entries.length;
+  int get places => _families ? entries.length ~/ 4 : entries.length;
 
   /// Highest step of a family that is known, for its place on the left page.
-  int _stage(int family) => [2, 1, 0].firstWhere((j) => entries[family * 3 + j].known(_save), orElse: () => 0);
+  int _stage(int family) => [3, 2, 1, 0].firstWhere((j) => entries[family * 4 + j].known(_save), orElse: () => 0);
 
   /// Place of step [j] of the open family, on the right page.
   Rect step(int j, Size size) {
-    final p = _paper(size), s = size.height / 800, left = p.left + p.width * 0.555, w = p.right - 16 * s - left, d = min(118 * s, w * 0.24);
-    return Rect.fromCenter(center: Offset(left + w * (0.2 + j * 0.3), p.top + 16 * s + 372 * s - d * 0.62), width: d, height: d);
+    final p = _paper(size), s = size.height / 800, left = p.left + p.width * 0.555, w = p.right - 16 * s - left, d = min(108 * s, w * 0.2);
+    return Rect.fromCenter(center: Offset(left + w * (0.125 + j * 0.25), p.top + 16 * s + 372 * s - d * 0.62), width: d, height: d);
   }
 
   Rect _paper(Size size) {
@@ -80,7 +80,7 @@ class ZotBookScreenState extends ZotState<ZotBookScreen> {
   /// Place of picture [i] on the left page.
   Rect cell(int i, Size size) {
     final p = _paper(size), s = size.height / 800;
-    final (cols, rows) = switch (chapter) { BookChapter.zottel => (3, 5), BookChapter.things => (5, 6), _ => (3, 4) };
+    final (cols, rows) = switch (chapter) { BookChapter.zottel => (5, 5), BookChapter.things => (6, 7), BookChapter.places => (3, 6), _ => (3, 4) };
     final page = Rect.fromLTRB(p.left + 14 * s, p.top + 14 * s, p.left + p.width * 0.54, p.bottom - 14 * s), w = page.width / cols, h = page.height / rows;
     return Rect.fromLTWH(page.left + i % cols * w, page.top + i ~/ cols * h, w, h).deflate(5 * s);
   }
@@ -120,13 +120,13 @@ class ZotBookScreenState extends ZotState<ZotBookScreen> {
     }
     for (var i = 0; i < places; i++) {
       if (!cell(i, size).contains(p)) continue;
-      _chosen[chapter] = _families ? i * 3 + _stage(i) : i;
+      _chosen[chapter] = _families ? i * 4 + _stage(i) : i;
       _say(entries[chosen]);
       return;
     }
-    for (var j = 0; j < 3 && _families; j++) {
+    for (var j = 0; j < 4 && _families; j++) {
       if (!step(j, size).inflate(6).contains(p)) continue;
-      _chosen[chapter] = chosen ~/ 3 * 3 + j;
+      _chosen[chapter] = chosen ~/ 4 * 4 + j;
       _say(entries[chosen]);
       return;
     }
@@ -191,7 +191,7 @@ class ZotBookScreenState extends ZotState<ZotBookScreen> {
         thumbSign(c, ZotRating.great);
       case 'rule:wheel':
         for (final (i, x) in ZotElement.values.indexed) {
-          elementSign(c, x, Offset.fromDirection(-pi / 2 + i * 2 * pi / 3, 0.54), 0.44);
+          elementSign(c, x, Offset.fromDirection(-pi / 2 + i * 2 * pi / 5, 0.62), 0.36);
         }
       case 'rule:energy':
         for (final x in const [-0.62, 0.0, 0.62]) {
@@ -286,7 +286,7 @@ class ZotBookScreenState extends ZotState<ZotBookScreen> {
   void _paintEntries(Canvas c, Size size, ZotSprites z, double s, double time) {
     final p = _paper(size), now = chosen;
     for (var i = 0; i < places; i++) {
-      final e = entries[_families ? i * 3 + _stage(i) : i], here = _families ? i == now ~/ 3 : i == now;
+      final e = entries[_families ? i * 4 + _stage(i) : i], here = _families ? i == now ~/ 4 : i == now;
       final r = cell(i, size), col = switch (e.what) { final ZotKind k => k.element.color, _ => _tabColors[chapter.index] };
       final box = RRect.fromRectAndRadius(r, Radius.circular(18 * s));
       c.drawRRect(box, fill(tint(col, here ? 0.45 : 0.8)));
@@ -294,11 +294,11 @@ class ZotBookScreenState extends ZotState<ZotBookScreen> {
       _picture(c, z, e, r.center, min(r.width, r.height) * 0.46, time);
       if (_families) {
         // One point for every step that is known
-        for (var j = 0; j < 3; j++) {
-          ball(c, r.left + (18 + j * 19) * s, r.bottom - 16 * s, 7 * s, 7 * s, entries[i * 3 + j].known(_save) ? const Color(0xFFFFC62E) : const Color(0xFFD5C9AC), edge: 2 * s);
+        for (var j = 0; j < 4; j++) {
+          ball(c, r.left + (15 + j * 15) * s, r.bottom - 13 * s, 5.5 * s, 5.5 * s, entries[i * 4 + j].known(_save) ? const Color(0xFFFFC62E) : const Color(0xFFD5C9AC), edge: 2 * s);
         }
       }
-      if (_families ? entries.skip(i * 3).take(3).any((x) => x.isNew(_save)) : e.isNew(_save)) _dot(c, r.topRight + Offset(-13 * s, 13 * s), 12 * s, time);
+      if (_families ? entries.skip(i * 4).take(4).any((x) => x.isNew(_save)) : e.isNew(_save)) _dot(c, r.topRight + Offset(-13 * s, 13 * s), 12 * s, time);
     }
     final e = entries[now], known = e.known(_save);
     final page = Rect.fromLTRB(p.left + p.width * 0.555, p.top + 16 * s, p.right - 16 * s, p.bottom - 16 * s);
@@ -310,7 +310,7 @@ class ZotBookScreenState extends ZotState<ZotBookScreen> {
     c.clipRRect(RRect.fromRectAndRadius(picture, Radius.circular(26 * s)));
     switch (e.what) {
       case final ZotKind k:
-        final k2 = const [98.0, 88.0, 76.0][k.stage] * s;
+        final k2 = const [98.0, 88.0, 76.0, 72.0][k.stage] * s;
         known ? z.zot(c, k, foot, k2, time: time, attack: t < 1 ? t : 0, mood: t < 1 ? ZotMood.joy : ZotMood.normal) : z.shadowOf(c, k, foot, k2);
       case final ZotBoss b:
         known ? z.boss(c, b, foot, 116 * s, time: time, attack: t < 1 ? t : 0, mood: _save.winsOver(b) > 0 ? ZotMood.joy : ZotMood.normal) : z.shadowOfBoss(c, b, foot, 116 * s);
@@ -337,8 +337,8 @@ class ZotBookScreenState extends ZotState<ZotBookScreen> {
     }
     c.restore();
     if (_families) {
-      for (var j = 0; j < 3; j++) {
-        final x = entries[now ~/ 3 * 3 + j], r = step(j, size), open = x.known(_save), here = j == now % 3;
+      for (var j = 0; j < 4; j++) {
+        final x = entries[now ~/ 4 * 4 + j], r = step(j, size), open = x.known(_save), here = j == now % 4;
         if (j > 0) at(c, (r.center.dx + step(j - 1, size).center.dx) / 2, r.center.dy, () => arrowSign(c), sx: 20 * s);
         c.drawCircle(r.center, r.width * 0.5, fill(here ? Colors.white : const Color(0xAAFFFFFF)));
         if (here) c.drawCircle(r.center, r.width * 0.5, line(const Color(0xFFFFB82E), 6 * s));
@@ -359,17 +359,17 @@ class ZotBookScreenState extends ZotState<ZotBookScreen> {
 
   /// Element, trick, who it is good against, who is hard for it and where it lives.
   double _facts(Canvas c, ZotSprites z, ZotKind k, Rect page, double y, double s) {
-    final strong = k.element.beats, weak = ZotElement.values.firstWhere((e) => e.beats == k.element), homes = ZotArea.homesOf(k).toList();
+    final homes = ZotArea.homesOf(k).toList();
     final h = 76 * s, m = _save.mons[k.small];
     final items = <(double, void Function(Offset))>[
       (1, (o) => elementSign(c, k.element, o, 30 * s)),
       (1, (o) => z.sign(c, ('trick', k.trick), o, 27 * s, (c) => trickSign(c, k.trick))),
       (1.7, (o) {
-        elementSign(c, strong, o - Offset(16 * s, 0), 28 * s);
+        elementPair(c, k.element.strong, o - Offset(16 * s, 0), 28 * s);
         z.sign(c, ('thumb', ZotRating.great), o + Offset(26 * s, -14 * s), 18 * s, (c) => thumbSign(c, ZotRating.great));
       }),
       (1.7, (o) {
-        elementSign(c, weak, o - Offset(16 * s, 0), 28 * s);
+        elementPair(c, k.element.weak, o - Offset(16 * s, 0), 28 * s);
         z.sign(c, ('thumb', ZotRating.bad), o + Offset(26 * s, -14 * s), 18 * s, (c) => thumbSign(c, ZotRating.bad));
       }),
       for (final a in homes.take(2)) (1, (o) => z.sign(c, a.id, o, 30 * s, (c) => areaSign(c, a.theme, a.index))),
@@ -384,19 +384,19 @@ class ZotBookScreenState extends ZotState<ZotBookScreen> {
     return y + h + 6 * s;
   }
 
+  /// Every element in a row: who it beats, one after the other.
   void _wheel(Canvas c, ZotSprites z, Rect r, double s, double time) {
-    final mid = r.center + Offset(0, 14 * s), k = 116 * s, now = (time / 1.6).floor() % 3;
-    for (var i = 0; i < 3; i++) {
-      final e = ZotElement.values[i], a = -pi / 2 + i * 2 * pi / 3;
-      final arc = Path()..addArc(Rect.fromCircle(center: mid, radius: k), a + 0.55, 0.8);
-      c.drawPath(arc, line(Colors.white, 26 * s));
-      c.drawPath(arc, line(e.color, 15 * s));
-      final tip = mid + Offset.fromDirection(a + 1.5, k), d = a + 1.5 + pi / 2;
-      c.drawPath(polygon([for (final q in const [0.0, 2.3, -2.3]) tip + Offset.fromDirection(d + q, 26 * s)]), fill(e.color));
-    }
-    for (var i = 0; i < 3; i++) {
-      final o = mid + Offset.fromDirection(-pi / 2 + i * 2 * pi / 3, k);
-      elementSign(c, ZotElement.values[i], o, (i == now ? 54 : 44) * s);
+    final all = ZotElement.values, w = r.width / all.length, now = (time / 1.6).floor() % all.length, k = min(38 * s, w * 0.4);
+    for (final (i, e) in all.indexed) {
+      final x = r.left + w * (i + 0.5), on = i == now;
+      if (on) c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, r.center.dy), width: w * 0.94, height: r.height * 0.92), Radius.circular(26 * s)), fill(const Color(0xCCFFFFFF)));
+      elementSign(c, e, Offset(x, r.top + 74 * s), k * (on ? 1.15 : 1));
+      at(c, x, r.top + 142 * s, () => arrowSign(c), sx: 20 * s, turn: pi / 2);
+      for (final (j, x2) in e.strong.indexed) {
+        final o = Offset(x, r.top + (208 + j * 82) * s);
+        elementSign(c, x2, o, k * 0.86);
+        z.sign(c, ('thumb', ZotRating.great), o + Offset(k * 0.72, -k * 0.62), k * 0.42, (c) => thumbSign(c, ZotRating.great));
+      }
     }
   }
 
@@ -435,6 +435,18 @@ class ZotBookScreenState extends ZotState<ZotBookScreen> {
         sign(puzzleSign);
       case TaskSign.cave:
         sign((c) => areaSign(c, ZotTheme.cave));
+      case TaskSign.owl:
+        z.bossFace(c, ZotBoss.owl, o, r);
+      case TaskSign.rex:
+        z.bossFace(c, ZotBoss.rex, o, r);
+      case TaskSign.dragon:
+        z.bossFace(c, ZotBoss.dragon, o, r);
+      case TaskSign.bolt:
+        sign((c) => elementSign(c, ZotElement.bolt, Offset.zero, 0.95));
+      case TaskSign.stone:
+        sign((c) => elementSign(c, ZotElement.stone, Offset.zero, 0.95));
+      case TaskSign.star:
+        z.face(c, ZotKind.sternLoewe, o, r, time: 0.5);
       case TaskSign.last:
         z.face(c, ZotKind.erbsenkoenig, o, r, time: 0.5);
       case TaskSign.level:

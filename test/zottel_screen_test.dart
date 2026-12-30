@@ -180,11 +180,11 @@ void main() {
           expect(r.width, greaterThan(40));
           await tester.tapAt(r.center);
           await _run(tester, 0.1);
-          expect(family ? book.chosen ~/ 3 : book.chosen, i);
-          for (var j = 0; j < 3 && family; j++) {
+          expect(family ? book.chosen ~/ 4 : book.chosen, i);
+          for (var j = 0; j < 4 && family; j++) {
             await tester.tapAt(book.step(j, size).center);
             await _run(tester, 0.05);
-            expect(book.chosen, i * 3 + j);
+            expect(book.chosen, i * 4 + j);
           }
         }
         expect(tester.takeException(), isNull);
@@ -227,6 +227,14 @@ void main() {
       await tester.tap(find.byKey(const ValueKey(ZotCharm.feather))); // not found yet
       await _run(tester, 0.3);
       expect((save.apples, save.mons[ZotKind.pfuetzel]!.health, save.mons[ZotKind.pfuetzel]!.charm), (0, 1, ZotCharm.claw));
+      // Every charm can be reached by turning the pages
+      final seen = <ZotCharm>{};
+      for (var i = 0; i < 3; i++) {
+        seen.addAll([for (final k in ZotCharm.values) if (find.byKey(ValueKey(k)).evaluate().isNotEmpty) k]);
+        await tester.tap(find.byKey(const ValueKey('more_charms')));
+        await _run(tester, 0.2);
+      }
+      expect(seen, ZotCharm.values.toSet());
       await tester.tap(find.byKey(const ValueKey('back')));
       await _run(tester, 0.6);
 
@@ -325,7 +333,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('team')));
       await _run(tester, 0.6);
       final page = tester.state<ZotTeamScreenState>(find.byType(ZotTeamScreen)), all = Offset.zero & size;
-      final places = [for (final k in ZotKind.smallOnes) page.cell(k, size), for (var i = 0; i < 3; i++) page.slot(i, size), for (var i = 0; i < 4; i++) page.tab(i, size), tester.getRect(find.byKey(const ValueKey('to_care')))];
+      final places = [for (final k in ZotKind.smallOnes) page.cell(k, size), for (var i = 0; i < 3; i++) page.slot(i, size), for (var i = 0; i < 6; i++) page.tab(i, size), tester.getRect(find.byKey(const ValueKey('to_care')))];
       for (final (i, r) in places.indexed) {
         expect(all.contains(r.topLeft) && all.contains(r.bottomRight - const Offset(0.1, 0.1)), isTrue);
         expect(r.shortestSide, greaterThan(34));
@@ -336,7 +344,7 @@ void main() {
         await _run(tester, 0.1);
         expect(page.selected, k);
       }
-      for (var i = 3; i >= 0; i--) {
+      for (var i = 5; i >= 0; i--) {
         await tester.tapAt(page.tab(i, size).center);
         await _run(tester, 0.1);
         expect(page.filter, i == 0 ? null : ZotElement.values[i - 1]);
@@ -409,6 +417,20 @@ void main() {
               expect(p.melody.at, 0);
               while (!p.solved) {
                 await tap(p.melody.notes[p.melody.at]);
+              }
+            case ZotPuzzle.odd || ZotPuzzle.count || ZotPuzzle.row:
+              final game = p.round!;
+              await tap((game.answer + 1) % game.choices);
+              expect(game.round, 0);
+              for (var n = 0; n < game.rounds; n++) {
+                await _run(tester, 1.7);
+                await tap(game.answer);
+              }
+            case ZotPuzzle.swap:
+              for (var i = 0; i < p.spots; i++) {
+                if (p.swap.pieces[i] == i) continue;
+                await tap(p.swap.pieces.indexOf(i));
+                await tap(i);
               }
             case ZotPuzzle.pipes:
               for (final i in p.pipes.way) {

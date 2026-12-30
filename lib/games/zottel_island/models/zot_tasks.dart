@@ -27,7 +27,8 @@ class ZotTask {
   static int _friends(ZotSave s) => s.mons.length;
   static int _of(ZotSave s, ZotElement e) => s.mons.keys.where((k) => k.element == e).length;
   static int _grown(ZotSave s) => s.mons.values.where((m) => m.kind.grown).length;
-  static int _last(ZotSave s) => s.mons.values.where((m) => m.kind.stage == 2).length;
+  static int _last(ZotSave s) => s.mons.values.where((m) => m.kind.stage >= 2).length;
+  static int _stars(ZotSave s) => s.mons.values.where((m) => m.kind.top).length;
   static int _puzzles(ZotSave s) => s.count('puzzle');
   static int _caves(ZotSave s) => s.known.where((k) => k.startsWith('area:cave')).length;
   static int _best(ZotSave s) => s.mons.values.fold(0, (a, m) => a > m.level ? a : m.level);
@@ -51,16 +52,28 @@ class ZotTask {
     ZotTask('puzzle5', TaskSign.puzzle, 'Löse 5 Rätsel.', 5, _puzzles, berries: 20),
     ZotTask('grown5', TaskSign.egg, 'Lass 5 Zottel groß werden.', 5, _grown, berries: 25),
     ZotTask('level25', TaskSign.level, 'Bring ein Zottel auf Stufe 25.', 25, _best, berries: 20),
-    ZotTask('charm6', TaskSign.chest, 'Finde alle 6 Schatzkisten.', 6, (s) => s.charms.length, berries: 30),
+    ZotTask('charm6', TaskSign.chest, 'Finde 6 Schatzkisten.', 6, (s) => s.charms.length, berries: 30),
     ZotTask('volcano', TaskSign.volcano, 'Besiege Grollberg.', 1, (s) => s.winsOver(ZotBoss.volcano), berries: 40),
-    ZotTask('last1', TaskSign.last, 'Lass ein Zottel seine letzte Stufe erreichen.', 1, _last, berries: 30),
-    ZotTask('cave3', TaskSign.cave, 'Entdecke alle 3 Höhlen.', 3, _caves, berries: 30),
-    ZotTask('treasure9', TaskSign.treasure, 'Finde alle 9 Schätze.', 9, (s) => s.treasures.length, berries: 50),
-    ZotTask('friends15', TaskSign.friends, 'Fange alle 15 Zottel.', 15, _friends, berries: 40),
+    ZotTask('last1', TaskSign.last, 'Bring ein Zottel auf die dritte Stufe.', 1, _last, berries: 30),
+    ZotTask('cave3', TaskSign.cave, 'Entdecke 3 geheime Höhlen.', 3, _caves, berries: 30),
+    ZotTask('treasure9', TaskSign.treasure, 'Finde 9 Schätze.', 9, (s) => s.treasures.length, berries: 50),
+    ZotTask('friends15', TaskSign.friends, 'Fange 15 verschiedene Zottel.', 15, _friends, berries: 40),
     ZotTask('strong100', TaskSign.strong, 'Triff 100-mal mit einem Element, das gut passt.', 100, (s) => s.count('strong'), berries: 30),
-    ZotTask('grown15', TaskSign.egg, 'Lass alle 15 Zottel groß werden.', 15, _grown, berries: 60),
-    ZotTask('last15', TaskSign.last, 'Bring alle 15 Zottel auf die letzte Stufe.', 15, _last, berries: 99),
+    ZotTask('grown15', TaskSign.egg, 'Lass 15 Zottel groß werden.', 15, _grown, berries: 60),
+    ZotTask('last15', TaskSign.last, 'Bring 15 Zottel auf die dritte Stufe.', 15, _last, berries: 99),
     ZotTask('level50', TaskSign.level, 'Bring ein Zottel auf Stufe 50.', 50, _best, berries: 60),
+    ZotTask('bolt3', TaskSign.bolt, 'Sammle 3 Blitz-Zottel.', 3, (s) => _of(s, ZotElement.bolt), berries: 30),
+    ZotTask('owl', TaskSign.owl, 'Besiege Donnerkauz.', 1, (s) => s.winsOver(ZotBoss.owl), berries: 50),
+    ZotTask('stone3', TaskSign.stone, 'Sammle 3 Stein-Zottel.', 3, (s) => _of(s, ZotElement.stone), berries: 30),
+    ZotTask('puzzle12', TaskSign.puzzle, 'Löse 12 Rätsel.', 12, _puzzles, berries: 50),
+    ZotTask('star1', TaskSign.star, 'Lass ein Zottel ein Sternen-Zottel werden.', 1, _stars, berries: 60),
+    ZotTask('rex', TaskSign.rex, 'Besiege Brockosaurus.', 1, (s) => s.winsOver(ZotBoss.rex), berries: 60),
+    ZotTask('charm12', TaskSign.chest, 'Finde alle 12 Schatzkisten.', 12, (s) => s.charms.length, berries: 60),
+    ZotTask('dragon', TaskSign.dragon, 'Besiege Schillerdrache.', 1, (s) => s.winsOver(ZotBoss.dragon), berries: 80),
+    ZotTask('cave6', TaskSign.cave, 'Entdecke alle 6 Höhlen.', 6, _caves, berries: 60),
+    ZotTask('treasure18', TaskSign.treasure, 'Finde alle 18 Schätze.', 18, (s) => s.treasures.length, berries: 99),
+    ZotTask('friends25', TaskSign.friends, 'Fange alle 25 Zottel.', 25, _friends, berries: 99),
+    ZotTask('star10', TaskSign.star, 'Sammle 10 Sternen-Zottel.', 10, _stars, berries: 99),
   ];
 
   /// The next three goals and every present that waits.
@@ -70,4 +83,4 @@ class ZotTask {
   }
 }
 
-enum TaskSign { friends, berry, strong, trick, egg, chest, stump, kraken, volcano, water, fire, level, treasure, puzzle, cave, last }
+enum TaskSign { friends, berry, strong, trick, egg, chest, stump, kraken, volcano, water, fire, level, treasure, puzzle, cave, last, owl, rex, dragon, bolt, stone, star }

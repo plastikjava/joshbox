@@ -2,12 +2,13 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../models/zot_species.dart';
 import 'zot_bosses.dart';
+import 'zot_bosses_sky.dart';
 import 'zot_brush.dart';
 import 'zot_pen.dart';
 
 /// Any boss. Stands on [foot], [size] is half its height. [warn] from 0 to 1 is
 /// the yawn of Brummstumpf, [heat] from 0 to 3 the anger of Grollberg.
-void drawBoss(Canvas canvas, ZotBoss boss, Offset foot, double size, {double time = 0.5, double attack = 0, double warn = 0, int heat = 0, bool shell = false, ZotMood mood = ZotMood.normal}) {
+void drawBoss(Canvas canvas, ZotBoss boss, Offset foot, double size, {double time = 0.5, double attack = 0, double warn = 0, int heat = 0, bool shell = false, ZotElement? element, ZotMood mood = ZotMood.normal}) {
   if (boss == ZotBoss.stump) return drawBrummstumpf(canvas, foot, size, time: time, attack: attack, yawn: warn, mood: mood);
   canvas.save();
   canvas.translate(foot.dx, foot.dy);
@@ -15,7 +16,18 @@ void drawBoss(Canvas canvas, ZotBoss boss, Offset foot, double size, {double tim
   glow(canvas, const Offset(0, -0.02), 1.75, 0.34, const Color(0x99201038));
   canvas.translate(0, -1);
   final p = ZotPen(canvas, time, attack, mood);
-  boss == ZotBoss.kraken ? _kraken(p, shell) : _grollberg(p, heat);
+  switch (boss) {
+    case ZotBoss.owl:
+      drawOwl(p, shell);
+    case ZotBoss.rex:
+      drawRex(p, shell);
+    case ZotBoss.dragon:
+      drawSkyDragon(p, element ?? boss.body.element, heat);
+    case ZotBoss.kraken:
+      _kraken(p, shell);
+    default:
+      _grollberg(p, heat);
+  }
   canvas.restore();
 }
 

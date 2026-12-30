@@ -61,6 +61,8 @@ class _ZotHelpScreenState extends ZotState<ZotHelpScreen> {
           leaf(c, o.dx, o.dy, 80 * s, time * 6, const Color(0xFF7FD657));
         case ZotElement.water:
           at(c, o.dx, o.dy, () => waterDrop(c, 0, 0, 0.6), sx: 56 * s);
+        default:
+          break; // the first three are enough to understand it
       }
     }
 

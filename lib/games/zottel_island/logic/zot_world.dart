@@ -193,7 +193,10 @@ class ZotWorld {
 
   /// With treasures the hero is faster and gets more out of a bush.
   double pace = 1;
-  int bushBerries = 3;
+  int bushBerries = 3, glitterBerries = 4;
+
+  /// How much faster berries and apples grow again.
+  double growth = 1;
 
   /// Whether the trees may give apples, there is a limit for the bag.
   bool wantsApples = true;
@@ -356,7 +359,7 @@ class ZotWorld {
       berryIn[i] = max(0, berryIn[i] - dt);
       final p = Point(area.berries[i].$1, area.berries[i].$2);
       if (berryIn[i] == 0 && hero.distanceTo(p) < 0.85) {
-        berryIn[i] = berryTime;
+        berryIn[i] = berryTime / growth;
         events.add(WorldEvent(WorldEventKind.berry, at: p, berries: 1));
       }
     }
@@ -364,7 +367,7 @@ class ZotWorld {
       bushIn[i] = max(0, bushIn[i] - dt);
       final b = area.bushes[i];
       if (bushIn[i] == 0 && hero.distanceTo(Point(b.x, b.y)) < 1.55 * b.s) {
-        bushIn[i] = berryTime * 1.5;
+        bushIn[i] = berryTime * 1.5 / growth;
         events.add(WorldEvent(WorldEventKind.berry, at: Point(b.x, b.y - 0.6), berries: bushBerries));
       }
     }
@@ -373,7 +376,7 @@ class ZotWorld {
       treeIn[i] = max(0, treeIn[i] - dt);
       final t = area.trees[i];
       if (wantsApples && treeIn[i] == 0 && hero.distanceTo(Point(t.x, t.y)) < 1.35 * t.s) {
-        treeIn[i] = appleTime;
+        treeIn[i] = appleTime / growth;
         events.add(WorldEvent(WorldEventKind.apple, at: Point(t.x, t.y - 1.2)));
       }
     }
@@ -402,7 +405,7 @@ class ZotWorld {
       if (hero.distanceTo(g) < 0.85) {
         glitter = null;
         _glitterIn = glitterTime;
-        events.add(WorldEvent(WorldEventKind.glitter, at: g, berries: 4));
+        events.add(WorldEvent(WorldEventKind.glitter, at: g, berries: glitterBerries));
       }
     } else if ((_glitterIn -= dt) <= 0) {
       final p = Point(1.5 + rng.nextDouble() * (area.width - 3), 2.5 + rng.nextDouble() * (area.height - 3.5));

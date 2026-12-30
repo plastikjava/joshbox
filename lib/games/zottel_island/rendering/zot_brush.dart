@@ -111,5 +111,17 @@ void elementSign(Canvas canvas, ZotElement e, Offset o, double r, {bool disc = t
           leaf(canvas, -0.38, 0.58, 1.36, 0.6, const Color(0xFF9BE35C), wide: 0.38);
         case ZotElement.water:
           waterDrop(canvas, 0, 0.18, 0.5);
+        case ZotElement.bolt:
+          solid(canvas, polygon(const [Offset(0.1, -0.74), Offset(-0.44, 0.08), Offset(-0.05, 0.08), Offset(-0.22, 0.74), Offset(0.44, -0.2), Offset(0.06, -0.2), Offset(0.36, -0.74)]), const Color(0xFFFFF6A8), edge: 0.08);
+        case ZotElement.stone:
+          solid(canvas, polygon(const [Offset(-0.6, 0.44), Offset(-0.56, -0.1), Offset(-0.16, -0.52), Offset(0.34, -0.42), Offset(0.62, 0.06), Offset(0.52, 0.46)]), const Color(0xFFD9DCE8), edge: 0.09);
+          canvas.drawPath(Path()..moveTo(-0.56, -0.1)..lineTo(-0.06, -0.04)..lineTo(0.34, -0.42)..moveTo(-0.06, -0.04)..lineTo(0.06, 0.44), line(const Color(0xFF8A8FA8), 0.07));
       }
     }, sx: r);
+
+/// One or two elements in the space of one.
+void elementPair(Canvas c, List<ZotElement> all, Offset o, double r) {
+  if (all.length < 2) return elementSign(c, all.first, o, r);
+  elementSign(c, all[0], o + Offset(-r * 0.38, r * 0.3), r * 0.7);
+  elementSign(c, all[1], o + Offset(r * 0.38, -r * 0.3), r * 0.7);
+}

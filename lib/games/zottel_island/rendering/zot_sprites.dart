@@ -119,14 +119,14 @@ class ZotSprites {
     canvas.restore();
   }
 
-  void boss(Canvas canvas, ZotBoss boss, Offset foot, double size, {double time = 0, double attack = 0, double warn = 0, int heat = 0, bool shell = false, ZotMood mood = ZotMood.normal}) {
-    if (scale == null) return drawBoss(canvas, boss, foot, size, time: time, attack: attack, warn: warn, heat: heat, shell: shell, mood: mood);
+  void boss(Canvas canvas, ZotBoss boss, Offset foot, double size, {double time = 0, double attack = 0, double warn = 0, int heat = 0, bool shell = false, ZotElement? element, ZotMood mood = ZotMood.normal}) {
+    if (scale == null) return drawBoss(canvas, boss, foot, size, time: time, attack: attack, warn: warn, heat: heat, shell: shell, element: element, mood: mood);
     final hits = attack > 0 && attack < 1, y = (warn * 6).round();
     final f = hits ? (attack * _attackFrames).floor() : _frame(time);
     canvas.save();
     canvas.translate(foot.dx, foot.dy);
-    still(canvas, (boss, size, hits, f, y, heat, shell, mood), Rect.fromLTRB(-1.95 * size, -2.85 * size, 1.95 * size, 0.45 * size),
-        (c) => drawBoss(c, boss, Offset.zero, size, time: hits ? 0.5 : _timeOf(f), attack: hits ? (f + 0.5) / _attackFrames : 0, warn: y / 6, heat: heat, shell: shell, mood: mood),
+    still(canvas, (boss, size, hits, f, y, heat, shell, element, mood), Rect.fromLTRB(-1.95 * size, -2.95 * size, 1.95 * size, 0.45 * size),
+        (c) => drawBoss(c, boss, Offset.zero, size, time: hits ? 0.5 : _timeOf(f), attack: hits ? (f + 0.5) / _attackFrames : 0, warn: y / 6, heat: heat, shell: shell, element: element, mood: mood),
         maxScale: 170 / size);
     canvas.restore();
   }
@@ -154,7 +154,7 @@ class ZotSprites {
   void shadowOfBoss(Canvas canvas, ZotBoss boss, Offset foot, double size) {
     canvas.save();
     canvas.translate(foot.dx, foot.dy);
-    _dark(canvas, ('bossdark', boss, size), Rect.fromLTRB(-1.95 * size, -2.85 * size, 1.95 * size, 0.45 * size), (c) => drawBoss(c, boss, Offset.zero, size));
+    _dark(canvas, ('bossdark', boss, size), Rect.fromLTRB(-1.95 * size, -2.95 * size, 1.95 * size, 0.45 * size), (c) => drawBoss(c, boss, Offset.zero, size));
     canvas.restore();
   }
 

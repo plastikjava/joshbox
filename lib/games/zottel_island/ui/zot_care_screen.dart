@@ -41,6 +41,13 @@ class ZotCareScreenState extends ZotState<ZotCareScreen> {
   double hatch = 0; // 0 to 1, how far the egg is open
   bool _holding = false;
   double _grown = -9;
+  int _charmPage = 0;
+
+  static const int _charmsPerPage = 5;
+  int get _charmPages => (ZotCharm.values.length / _charmsPerPage).ceil();
+
+  /// The found ones come first, five on every page.
+  List<ZotCharm> get _charmsShown => [for (final have in const [true, false]) for (final k in ZotCharm.values) if (_save.charms.contains(k) == have) k].skip(_charmPage * _charmsPerPage).take(_charmsPerPage).toList();
 
   static const double _fly = 0.4;
 
@@ -250,6 +257,16 @@ class ZotCareScreenState extends ZotState<ZotCareScreen> {
     if (owner != null) sprites.face(c, owner.kind, Offset(d.width / 2, d.width * 1.12), d.width * 0.23, time: 0.5);
   }
 
+  void _moreCharms(Canvas c, Size d) {
+    final o = Offset(d.width / 2, d.width / 2), r = d.width * 0.46;
+    c.drawCircle(o, r, fill(const Color(0xFF6BB8E8)));
+    c.drawCircle(o, r, line(Colors.white, r * 0.08));
+    at(c, o.dx, o.dy, () => backSign(c), sx: -r * 0.8, sy: r * 0.8);
+    for (var i = 0; i < _charmPages; i++) {
+      c.drawCircle(Offset(o.dx + (i - (_charmPages - 1) / 2) * r * 0.5, d.width * 1.12), r * (i == _charmPage ? 0.17 : 0.11), fill(i == _charmPage ? Colors.white : const Color(0x99FFFFFF)));
+    }
+  }
+
   void _egg(Canvas c, Offset o, double r) {
     ball(c, o.dx, o.dy, r * 0.8, r, const Color(0xFFFFF0B0), edge: r * 0.14);
     final crack = Path()..moveTo(o.dx - 0.6 * r, o.dy - 0.1 * r);
@@ -315,7 +332,7 @@ class ZotCareScreenState extends ZotState<ZotCareScreen> {
           Positioned(
             right: 24 * s, top: 318 * s, width: 288 * s, height: 266 * s,
             child: Wrap(spacing: 6 * s, runSpacing: 6 * s, children: [
-              for (final k in ZotCharm.values)
+              for (final k in _charmsShown)
                 GestureDetector(
                   key: ValueKey(k), behavior: HitTestBehavior.opaque, onTap: () => _wear(k),
                   child: Semantics(
@@ -323,6 +340,16 @@ class ZotCareScreenState extends ZotState<ZotCareScreen> {
                     child: CustomPaint(size: Size(92 * s, 128 * s), painter: ZotPainter(clock, (c, d) => _charm(c, d, k))),
                   ),
                 ),
+              // Turns to the next five, the dots show the page
+              GestureDetector(
+                key: const ValueKey('more_charms'), behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  _idle = 0;
+                  sound.playTap();
+                  setState(() => _charmPage = (_charmPage + 1) % _charmPages);
+                },
+                child: Semantics(button: true, label: 'Mehr Glücksbringer', child: CustomPaint(size: Size(92 * s, 128 * s), painter: ZotPainter(clock, _moreCharms))),
+              ),
             ]),
           ),
           Positioned(left: 24 * s, top: 20 * s, child: ZotButton(key: const ValueKey('back'), size: 104 * s, color: const Color(0xFF7A8AA8), label: 'Zurück', sign: backSign, onTap: () {

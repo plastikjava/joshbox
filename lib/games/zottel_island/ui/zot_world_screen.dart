@@ -235,7 +235,14 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
     world
       ..wantsApples = _save.apples < _save.maxApples
       ..pace = _save.has(ZotTreasure.boots) ? 1.4 : 1
-      ..bushBerries = _save.has(ZotTreasure.basket) ? 5 : 3;
+      ..bushBerries = _save.has(ZotTreasure.basket) ? 5 : 3
+      ..glitterBerries = _save.has(ZotTreasure.shovel) ? 8 : 4
+      ..growth = _save.has(ZotTreasure.clock) ? 2 : 1;
+    if (world.walking && _save.has(ZotTreasure.pillow)) {
+      for (final m in _save.teamMons) {
+        m.health = min(1, m.health + dt * 0.012);
+      }
+    }
     final due = [for (final l in _later) if (l.$1 <= clock.value) l];
     _later.removeWhere(due.contains);
     for (final (_, what) in due) {

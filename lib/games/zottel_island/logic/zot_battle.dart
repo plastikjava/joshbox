@@ -16,7 +16,8 @@ enum ZotRating { bad, okay, good, great }
 class BattleStatus {
   final int mineShield, wildShield, mineBurn, wildBurn, nap, heat;
   final bool mineBoost, wildBoost, shell;
-  const BattleStatus({this.mineShield = 0, this.wildShield = 0, this.mineBurn = 0, this.wildBurn = 0, this.nap = 0, this.heat = 0, this.mineBoost = false, this.wildBoost = false, this.shell = false});
+  final ZotElement? element; // of the wild one, if it is not its own
+  const BattleStatus({this.element, this.mineShield = 0, this.wildShield = 0, this.mineBurn = 0, this.wildBurn = 0, this.nap = 0, this.heat = 0, this.mineBoost = false, this.wildBoost = false, this.shell = false});
 }
 
 /// One thing the screen shows. The rules are already done with it, so every
@@ -35,13 +36,13 @@ class BattleStep {
 }
 
 double effectOf(ZotElement attacker, ZotElement target) =>
-    attacker.beats == target ? 1.6 : (target.beats == attacker ? 0.7 : 1);
+    attacker.strong.contains(target) ? 1.6 : (target.strong.contains(attacker) ? 0.7 : 1);
 
 /// What one figure of the team carries through the fight.
 class _Side {
   int energy, shield, burn = 0;
   double charge = 0;
-  bool boost = false;
+  bool boost = false, woken = false;
   _Side(this.energy, this.shield);
 }
 
@@ -76,11 +77,16 @@ class ZotBattle {
   /// Brummstumpf yawns and hits hard after that.
   bool yawning = false;
 
-  /// Brüllarm holds a shell in front of him: the next hit only breaks it.
+  /// Brüllarm holds a shell in front of him: the next hit only breaks it. The
+  /// owl is high up in the clouds, and the dinosaur hides behind rocks.
   bool shell = false;
 
-  /// Grollberg gets hotter every round and erupts at [maxHeat].
+  /// Grollberg gets hotter every round and erupts at [maxHeat]. The dragon does
+  /// the same and has another element after that.
   int heat = 0;
+  bool get _heats => boss == ZotBoss.volcano || boss == ZotBoss.dragon;
+
+  late ZotElement wildElement = wild.element;
 
   int apples;
   int strongHits = 0, tricks = 0, applesEaten = 0;
@@ -96,20 +102,21 @@ class ZotBattle {
     wildAttack = ZotGrowth.attack(wild, wildLevel) * (boss?.power ?? 1 + wildLevel * 0.08) * (1 - 0.08 * mercy.clamp(0, 4));
   }
 
-  _Side get _me => _sides[mine] ??= _Side(mine.charm == ZotCharm.spark ? maxEnergy : 2, mine.charm == ZotCharm.shell ? 1 : 0);
+  _Side get _me => _sides[mine] ??= _Side(mine.charm == ZotCharm.spark || gear.contains(ZotTreasure.battery) ? maxEnergy : 2, mine.charm == ZotCharm.shell ? 1 : 0);
   ZotMon get mine => team[active];
   int get energy => _me.energy;
   double get charge => _me.charge;
   double get wildHealth => wildHp / wildMax;
   bool get finished => phase != BattlePhase.choose && phase != BattlePhase.swap;
-  double get effect => effectOf(mine.kind.element, wild.element);
+  double get effect => effectOf(mine.kind.element, wildElement);
 
   /// A very hard blow comes next.
   bool get warning => yawning || heat >= maxHeat;
+  bool get _danger => warning || (boss != null && _foe.boost);
 
   BattleStatus get status => BattleStatus(
         mineShield: _me.shield, wildShield: _foe.shield, mineBurn: _me.burn, wildBurn: _foe.burn,
-        nap: nap, heat: heat, mineBoost: _me.boost, wildBoost: _foe.boost, shell: shell,
+        element: wildElement, nap: nap, heat: heat, mineBoost: _me.boost, wildBoost: _foe.boost, shell: shell,
       );
 
   /// How likely the next bubble works, also shown as the ring.
@@ -117,7 +124,7 @@ class ZotBattle {
     if (boss != null) return 0;
     if (dizzy) return fails > 0 ? 1 : 0.88;
     if (wildHealth <= 0.35 && fails >= 3) return 1;
-    return (0.08 + (1 - wildHealth) * 0.72 + fails * 0.08 + (nap > 0 ? 0.15 : 0) + (gear.contains(ZotTreasure.wand) ? 0.15 : 0)).clamp(0.0, 0.95);
+    return (0.08 + (1 - wildHealth) * 0.72 + fails * 0.08 + (nap > 0 ? 0.15 : 0) + (gear.contains(ZotTreasure.wand) ? 0.15 : 0) + (mine.charm == ZotCharm.magnet ? 0.15 : 0)).clamp(0.0, 0.95);
   }
 
   bool can(ZotMove m) =>
@@ -125,7 +132,7 @@ class ZotBattle {
       switch (m) {
         ZotMove.paw => true,
         ZotMove.element => energy > 0,
-        ZotMove.trick => mine.knowsTrick && energy > 0,
+        ZotMove.trick => mine.knowsTrick && (energy > 0 || mine.charm == ZotCharm.book),
         ZotMove.special => mine.kind.grown && charge >= 1,
       };
 
@@ -146,10 +153,10 @@ class ZotBattle {
 
   ZotRating _rateTrick() => switch (mine.kind.trick) {
         ZotTrick.burn => _foe.burn > 0 || dizzy ? ZotRating.bad : _byEffect(effect),
-        ZotTrick.nap => nap > 0 || _napRest > 0 || dizzy ? ZotRating.bad : (warning ? ZotRating.great : ZotRating.good),
+        ZotTrick.nap => nap > 0 || _napRest > 0 || dizzy ? ZotRating.bad : (_danger ? ZotRating.great : ZotRating.good),
         ZotTrick.heal => _byHealth(mine.health),
-        ZotTrick.shield => _me.shield > 0 || dizzy || nap > 0 ? ZotRating.bad : (warning ? ZotRating.great : (wildHealth < 0.25 ? ZotRating.okay : ZotRating.good)),
-        ZotTrick.boost => _me.boost || dizzy || warning ? ZotRating.bad : (wildHealth < 0.25 ? ZotRating.okay : ZotRating.good),
+        ZotTrick.shield => _me.shield > 0 || dizzy || nap > 0 ? ZotRating.bad : (_danger ? ZotRating.great : (wildHealth < 0.25 ? ZotRating.okay : ZotRating.good)),
+        ZotTrick.boost => _me.boost || dizzy || _danger ? ZotRating.bad : (wildHealth < 0.25 ? ZotRating.okay : ZotRating.good),
       };
 
   ZotRating get rateApple => _byHealth(mine.health);
@@ -158,7 +165,7 @@ class ZotBattle {
   /// Someone else from the team against this one.
   ZotRating rateSwap(int i) {
     if (team[i].tired) return ZotRating.bad;
-    final r = _byEffect(effectOf(team[i].kind.element, wild.element));
+    final r = _byEffect(effectOf(team[i].kind.element, wildElement));
     return r != ZotRating.bad && team[i].health < 0.3 ? ZotRating.okay : r;
   }
 
@@ -168,6 +175,7 @@ class ZotBattle {
       BattleStep(kind, this.mine.health, wildHealth, status, mine: mine, move: move, trick: trick, effect: effect, big: big, caught: caught);
 
   double get _power => mine.attack * (gear.contains(ZotTreasure.crown) ? 1.08 : 1);
+  double get _loading => gear.contains(ZotTreasure.fang) ? 0.34 : 0.25;
   double _luck() => 0.9 + rng.nextDouble() * 0.2;
 
   /// Takes health from the wild one. Returns the steps if this decided something.
@@ -189,10 +197,11 @@ class ZotBattle {
     if (!can(move)) return const [];
     if (move == ZotMove.trick) return _trick();
     final k = move == ZotMove.paw ? 1.0 : (move == ZotMove.special ? max(1.0, effect) : effect);
-    var damage = _power * switch (move) { ZotMove.paw => 1.0, ZotMove.element => 1.5, _ => 2.4 } * k * _luck();
+    var damage = _power * switch (move) { ZotMove.paw => 1.0, ZotMove.element => mine.charm == ZotCharm.prism ? 1.85 : 1.5, _ => 2.4 } * k * _luck();
+    if (k > 1 && gear.contains(ZotTreasure.rainbow)) damage *= 1.15;
     if (move == ZotMove.paw) _me.energy = min(maxEnergy, energy + 1);
     if (move == ZotMove.element) _me.energy--;
-    _me.charge = move == ZotMove.special ? 0 : min(1, charge + 0.25);
+    _me.charge = move == ZotMove.special ? 0 : min(1, charge + _loading);
     if (shell) {
       shell = false;
       return [_step(StepKind.attack, move: move, effect: 0), ..._answer()];
@@ -212,8 +221,8 @@ class ZotBattle {
   }
 
   List<BattleStep> _trick() {
-    _me.energy--;
-    _me.charge = min(1, charge + 0.25);
+    if (mine.charm != ZotCharm.book) _me.energy--;
+    _me.charge = min(1, charge + _loading);
     tricks++;
     final t = mine.kind.trick;
     switch (t) {
@@ -241,7 +250,7 @@ class ZotBattle {
     if (!canEat) return const [];
     apples--;
     applesEaten++;
-    mine.health = min(1, mine.health + ZotGrowth.apple);
+    mine.health = min(1, mine.health + (gear.contains(ZotTreasure.honey) ? 1 : ZotGrowth.apple));
     _me.burn = 0;
     return [_step(StepKind.apple), if (!dizzy) ..._answer()];
   }
@@ -271,7 +280,7 @@ class ZotBattle {
     _napRest = max(0, _napRest - 1);
     if (_foe.burn > 0) {
       _foe.burn--;
-      final done = _hurtWild(_power * _burnBy * effectOf(ZotElement.fire, wild.element), () => _step(StepKind.burn, mine: false));
+      final done = _hurtWild(_power * _burnBy * effectOf(ZotElement.fire, wildElement), () => _step(StepKind.burn, mine: false));
       if (done != null) return done;
       steps.add(_step(StepKind.burn, mine: false));
     }
@@ -281,6 +290,7 @@ class ZotBattle {
       mine.health = max(min(mine.health, 0.02), mine.health - 0.06);
       steps.add(_step(StepKind.burn));
     }
+    if (mine.charm == ZotCharm.drop) mine.health = min(1, mine.health + 0.05);
     if (nap > 0) {
       nap--;
       yawning = false;
@@ -290,13 +300,17 @@ class ZotBattle {
       yawning = true;
       return steps..add(_step(StepKind.yawn, mine: false));
     }
-    if (boss == ZotBoss.kraken && !shell && _round % 4 == 2) {
+    if (boss == ZotBoss.rex && !_foe.boost && _round % 4 == 3) {
+      _foe.boost = true;
+      return steps..add(_step(StepKind.trick, mine: false, trick: ZotTrick.boost));
+    }
+    if ((boss == ZotBoss.kraken || boss == ZotBoss.owl || boss == ZotBoss.rex) && !shell && _round % (boss == ZotBoss.rex ? 5 : 4) == 2) {
       shell = true;
       return steps..add(_step(StepKind.shell, mine: false));
     }
     final big = warning;
     yawning = false;
-    if (boss == ZotBoss.volcano) heat = big ? 0 : heat + 1;
+    if (_heats) heat = big ? 0 : heat + 1;
     if (boss == null && wildLevel >= 9 && _foe.energy > 0 && wild.trick != ZotTrick.nap && rng.nextDouble() < 0.16) {
       final t = wild.trick;
       if (!(t == ZotTrick.heal && wildHealth > 0.7)) {
@@ -316,8 +330,9 @@ class ZotBattle {
     }
     final elemental = big || (_foe.energy > 0 && rng.nextDouble() < 0.4);
     if (!big) _foe.energy = elemental ? _foe.energy - 1 : min(maxEnergy, _foe.energy + 1);
-    final k = elemental ? effectOf(wild.element, mine.kind.element) : 1.0;
+    final k = elemental ? effectOf(wildElement, mine.kind.element) : 1.0;
     var damage = wildAttack * (big ? 2.1 : (elemental ? 1.35 : 1)) * (_foe.boost ? 1.7 : 1) * k * _luck();
+    if (gear.contains(ZotTreasure.umbrella)) damage *= 0.88;
     _foe.boost = false;
     if (_me.shield > 0) {
       _me.shield--;
@@ -326,6 +341,13 @@ class ZotBattle {
     mine.health = max(0, mine.health - damage / mine.maxHp);
     if (mine.health < 0.005) mine.health = 0;
     steps.add(_step(StepKind.attack, mine: false, move: elemental ? ZotMove.element : ZotMove.paw, effect: k, big: big));
+    // The dragon shines in another color after every big blow
+    if (big && boss == ZotBoss.dragon) wildElement = ZotElement.values[(wildElement.index + 1 + rng.nextInt(ZotElement.values.length - 1)) % ZotElement.values.length];
+    if (mine.tired && mine.charm == ZotCharm.bell && !_me.woken) {
+      _me.woken = true;
+      mine.health = 0.4;
+      return steps..add(_step(StepKind.apple));
+    }
     if (!mine.tired) return steps;
     _me
       ..burn = 0
@@ -352,7 +374,7 @@ BattleReward settle(ZotSave save, ZotBattle b) {
   final levels = <ZotMon, int>{}, learned = <ZotMon>[];
   for (final m in save.mons.values) {
     final knew = m.knowsTrick;
-    final up = m.learn((points * (identical(m, b.mine) ? 1 : 0.5)).round());
+    final up = m.learn((points * (identical(m, b.mine) ? 1 : 0.5) * ZotGrowth.catchUp(m.level, b.wildLevel) * (m.charm == ZotCharm.medal ? 2 : 1) * (save.has(ZotTreasure.drum) ? 1.2 : 1)).round());
     if (up > 0) levels[m] = up;
     if (!knew && m.knowsTrick) learned.add(m);
   }

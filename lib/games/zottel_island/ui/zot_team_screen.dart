@@ -15,7 +15,7 @@ import '../rendering/zot_symbols.dart';
 import 'zot_care_screen.dart';
 import 'zot_ui.dart';
 
-/// All fifteen species at a glance: who is here, how strong they are, who is
+/// All species at a glance: who is here, how strong they are, who is
 /// good against the boss, and who comes along.
 class ZotTeamScreen extends StatefulWidget {
   final AppState appState;
@@ -54,16 +54,19 @@ class ZotTeamScreenState extends ZotState<ZotTeamScreen> {
     return Rect.fromLTRB(size.width * 0.37 + 18 * s, 20 * s, size.width - 20 * s, size.height - 20 * s);
   }
 
-  /// Filter [i]: all, fire, leaf, water.
+  static const _tabs = 6;
+
+  /// Filter [i]: all, then one for every element.
   Rect tab(int i, Size size) {
     final r = _right(size), s = size.height / 800;
-    return Rect.fromLTWH(r.left + (4 + i * 104) * s, r.top, 94 * s, 88 * s);
+    final w = min(104 * s, (r.width - 184 * s) / _tabs);
+    return Rect.fromLTWH(r.left + 4 * s + i * w, r.top, w - 10 * s, 88 * s);
   }
 
   Rect cell(ZotKind small, Size size) {
-    final i = small.index ~/ 2, r = _right(size), s = size.height / 800, page = Rect.fromLTRB(r.left, r.top + 98 * s, r.right, r.bottom - 176 * s);
-    final w = page.width / 5, h = page.height / 3;
-    return Rect.fromLTWH(page.left + i % 5 * w, page.top + i ~/ 5 * h, w, h).deflate(5 * s);
+    final i = small.familyIndex, r = _right(size), s = size.height / 800, page = Rect.fromLTRB(r.left, r.top + 98 * s, r.right, r.bottom - 176 * s);
+    final w = page.width / 7, h = page.height / 4;
+    return Rect.fromLTWH(page.left + i % 7 * w, page.top + i ~/ 7 * h, w, h).deflate(4 * s);
   }
 
   Rect slot(int i, Size size) {
@@ -73,7 +76,7 @@ class ZotTeamScreenState extends ZotState<ZotTeamScreen> {
 
   void _tap(Offset p, Size size) {
     _idle = 0;
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < _tabs; i++) {
       if (!tab(i, size).contains(p)) continue;
       sound.playSwap();
       filter = i == 0 ? null : ZotElement.values[i - 1];
@@ -129,7 +132,7 @@ class ZotTeamScreenState extends ZotState<ZotTeamScreen> {
       c.drawRect(Offset.zero & size, fill(const Color(0x55203050)));
     }, maxScale: 1400 / size.width);
     _paintLeft(c, _left(size), s, time);
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < _tabs; i++) {
       final r = tab(i, size), e = i == 0 ? null : ZotElement.values[i - 1], on = e == filter;
       paintButton(c, r, on ? const Color(0xFFFFD25A) : const Color(0xFFB9C2DA));
       if (e == null) {
@@ -162,7 +165,8 @@ class ZotTeamScreenState extends ZotState<ZotTeamScreen> {
     if (_home && _idle > 1.2) drawHand(c, slot(min(2, _save.team.length), size).center, 78 * s, handPress(time));
   }
 
-  void _paintCell(Canvas c, ZotKind small, Rect r, double s, double time) {
+  void _paintCell(Canvas c, ZotKind small, Rect r, double unit, double time) {
+    final s = min(unit, r.width / 128);
     final m = _save.mons[small], k = m?.kind ?? small, z = sprites, on = small == selected, dim = filter != null && filter != small.element;
     final box = RRect.fromRectAndRadius(r, Radius.circular(26 * s));
     c.drawRRect(box, vertical(r, m == null ? const Color(0xFFDDE1EC) : Colors.white, m == null ? const Color(0xFFB9C0D2) : tint(k.element.color, 0.55)));
@@ -220,12 +224,12 @@ class ZotTeamScreenState extends ZotState<ZotTeamScreen> {
         c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(bar_.left, bar_.top, max(bar_.height, bar_.width * v), bar_.height), round), fill(col));
       }
       // Element, trick, good against, bad against, charm
-      final strong = k.element.beats, weak = ZotElement.values.firstWhere((e) => e.beats == k.element), u = w / 5.4, y = r.top + 590 * s, d = min(30 * s, u * 0.42);
+      final u = w / 5.4, y = r.top + 590 * s, d = min(30 * s, u * 0.42);
       Offset at_(double i) => Offset(x0 + u * (i + 0.5), y);
       elementSign(c, k.element, at_(0), d);
       z.sign(c, ('trick', k.trick), at_(1), d, (c) => trickSign(c, k.trick), alpha: m.knowsTrick ? 1 : 0.35);
-      for (final (i, e, rate) in [(2.1, strong, ZotRating.great), (3.3, weak, ZotRating.bad)]) {
-        elementSign(c, e, at_(i), d * 0.95);
+      for (final (i, es, rate) in [(2.1, k.element.strong, ZotRating.great), (3.3, k.element.weak, ZotRating.bad)]) {
+        elementPair(c, es, at_(i), d * 0.95);
         z.sign(c, ('thumb', rate), at_(i) + Offset(d * 1.05, -d * 0.6), d * 0.66, (c) => thumbSign(c, rate));
       }
       if (m.charm case final charm?) {
@@ -234,10 +238,10 @@ class ZotTeamScreenState extends ZotState<ZotTeamScreen> {
         c.drawCircle(at_(4.5), d * 0.9, line(const Color(0x882B2348), 3 * s));
       }
     }
-    // The three steps, with the level each one needs
+    // All steps, with the level each one needs
     for (final (j, step) in k.family.indexed) {
-      final known = _save.known.contains('zot:${step.id}'), d = min(58 * s, w * 0.13), o = Offset(mid + (j - 1) * w * 0.35, r.bottom - 76 * s);
-      if (j > 0) at(c, o.dx - w * 0.175, o.dy, () => arrowSign(c), sx: d * 0.36);
+      final known = _save.known.contains('zot:${step.id}'), d = min(58 * s, w * 0.1), o = Offset(mid + (j - 1.5) * w * 0.255, r.bottom - 76 * s);
+      if (j > 0) at(c, o.dx - w * 0.1275, o.dy, () => arrowSign(c), sx: d * 0.3);
       c.drawCircle(o, d, fill(const Color(0xBBFFFFFF)));
       if (m != null && step == k) c.drawCircle(o, d, line(const Color(0xFFFFB82E), 6 * s));
       known ? z.face(c, step, o, d * 0.8, time: 0.5) : z.shadowOf(c, step, o + Offset(0, d * 0.66), d * 0.5);
