@@ -15,7 +15,7 @@ class ZotZone {
 
 typedef Spot = ({double x, double y, double s});
 
-enum ZotTheme { meadow, beach, volcano }
+enum ZotTheme { meadow, beach, volcano, cave }
 
 /// The map of an area. 1 unit is about the width of the hero.
 class ZotArea {
@@ -52,12 +52,21 @@ class ZotArea {
   });
 
   static const all = [meadow, beach, volcano];
-  int get index => all.indexOf(this);
-  bool get last => index == all.length - 1;
+
+  /// Secret places. Each belongs to the area with the same number.
+  static const caves = [glowCave, reefCave, crystalCave];
+  static const every = [...all, ...caves];
+
+  bool get cave => theme == ZotTheme.cave;
+  int get index => cave ? caves.indexOf(this) : all.indexOf(this);
+  bool get last => !cave && index == all.length - 1;
   ZotBoss get guard => ZotBoss.values[index];
 
+  /// Goes into the save, for the book.
+  String get id => cave ? 'cave$index' : theme.name;
+
   /// Where a figure lives, small or grown.
-  static Iterable<ZotArea> homesOf(ZotKind k) => all.where((a) => a.zones.any((z) => z.kinds.contains(k)));
+  static Iterable<ZotArea> homesOf(ZotKind k) => every.where((a) => a.zones.any((z) => z.kinds.contains(k)));
 
   static const meadow = ZotArea(
     theme: ZotTheme.meadow,
@@ -156,5 +165,77 @@ class ZotArea {
     bushes: [(x: 6.4, y: 11.0, s: 1.05), (x: 16.0, y: 4.6, s: 1.05), (x: 21.0, y: 12.4, s: 1.05), (x: 26.0, y: 6.2, s: 1.05), (x: 32.6, y: 9.4, s: 1.1)],
     stones: [(x: 2.8, y: 11.2, s: 1), (x: 12.4, y: 9.0, s: 0.9), (x: 17.4, y: 6.6, s: 0.9), (x: 25.0, y: 11.0, s: 0.9), (x: 30.4, y: 9.2, s: 0.9), (x: 38.0, y: 10.4, s: 1)],
     berries: [(2.4, 7.4), (7.4, 6.2), (11.6, 13.6), (14.8, 9.2), (17.8, 8.0), (19.8, 11.0), (22.6, 8.0), (25.8, 14.4), (28.4, 6.6), (31.0, 11.4), (34.2, 9.6), (38.2, 6.2), (33.2, 2.8), (3.6, 13.0)],
+  );
+
+  static const glowCave = ZotArea(
+    theme: ZotTheme.cave,
+    label: 'Glühpilz-Höhle',
+    text: 'Hier leuchten die Pilze. Große Zottel verstecken sich vor der Sonne.',
+    flower: (x: 12.6, y: 3.4, s: 1),
+    chests: [],
+    width: 27,
+    height: 13,
+    path: [(-1, 7.0), (3, 7.2), (7, 6.6), (11, 7.4), (15, 7.0), (19, 6.4), (23, 6.8), (24.6, 6.8)],
+    zones: [
+      ZotZone(9.0, 10.2, 3.4, [ZotKind.fackelfalter, ZotKind.moosbart], 8, 9),
+      ZotZone(16.6, 3.8, 3.2, [ZotKind.pusteloew, ZotKind.erbsenbande], 9, 10),
+      ZotZone(16.8, 10.0, 3.0, [ZotKind.regenriese], 9, 10, water: true),
+    ],
+    pond: (x: 16.8, y: 10.0, s: 1.0),
+    camp: (x: 3.6, y: 4.6, s: 1),
+    boss: (x: -20, y: 6, s: 1),
+    bossAside: (x: -20, y: 6, s: 1),
+    trees: [(x: 1.4, y: 3.2, s: 1.1), (x: 6.6, y: 3.2, s: 1.2), (x: 1.6, y: 11.0, s: 1.15), (x: 5.4, y: 11.6, s: 1.0), (x: 12.8, y: 11.4, s: 1.1), (x: 20.0, y: 2.9, s: 1.1), (x: 25.2, y: 3.4, s: 1.2), (x: 21.2, y: 11.6, s: 1.1), (x: 25.4, y: 11.0, s: 1.15)],
+    bushes: [(x: 7.6, y: 5.0, s: 1.0), (x: 13.4, y: 5.4, s: 1.0)],
+    stones: [(x: 3.2, y: 9.2, s: 0.9), (x: 10.0, y: 4.4, s: 0.9), (x: 22.0, y: 8.6, s: 0.9)],
+    berries: [(5.4, 8.6), (11.4, 8.8), (14.6, 8.4), (19.4, 8.2), (9.0, 2.8)],
+  );
+
+  static const reefCave = ZotArea(
+    theme: ZotTheme.cave,
+    label: 'Korallengrotte',
+    text: 'Unter dem Strand ist noch eine Welt. Hört ihr jemanden singen?',
+    flower: (x: 8.8, y: 3.2, s: 1),
+    chests: [],
+    width: 27,
+    height: 13,
+    path: [(-1, 7.2), (3, 7.0), (7, 7.8), (11, 7.2), (15, 6.2), (19, 6.8), (23, 7.2), (24.6, 7.2)],
+    zones: [
+      ZotZone(11.8, 10.8, 3.4, [ZotKind.kaeptn, ZotKind.burgkrabbe], 17, 18),
+      ZotZone(12.6, 3.8, 3.0, [ZotKind.blubberwal, ZotKind.quallala], 18, 19, water: true),
+      ZotZone(18.0, 10.4, 3.2, [ZotKind.ananashorn, ZotKind.quallala], 18, 19),
+    ],
+    pond: (x: 12.6, y: 3.8, s: 1.0),
+    camp: (x: 3.6, y: 4.6, s: 1),
+    boss: (x: -20, y: 6, s: 1),
+    bossAside: (x: -20, y: 6, s: 1),
+    trees: [(x: 1.4, y: 3.0, s: 1.15), (x: 6.2, y: 3.0, s: 1.0), (x: 1.6, y: 11.2, s: 1.1), (x: 6.8, y: 11.4, s: 1.15), (x: 16.8, y: 3.0, s: 1.1), (x: 14.9, y: 11.8, s: 1.0), (x: 20.6, y: 3.4, s: 1.0), (x: 25.2, y: 3.4, s: 1.15), (x: 21.8, y: 11.6, s: 1.1), (x: 25.4, y: 11.0, s: 1.1)],
+    bushes: [(x: 6.0, y: 5.6, s: 1.0), (x: 17.4, y: 5.0, s: 1.0)],
+    stones: [(x: 3.4, y: 9.2, s: 0.9), (x: 9.4, y: 5.8, s: 0.8), (x: 21.8, y: 8.8, s: 0.9)],
+    berries: [(5.2, 9.0), (9.4, 9.0), (14.8, 8.0), (19.6, 8.4), (18.6, 2.8)],
+  );
+
+  static const crystalCave = ZotArea(
+    theme: ZotTheme.cave,
+    label: 'Kristallkeller',
+    text: 'Tief im Berg wachsen bunte Kristalle. Hier schlafen die stärksten Zottel.',
+    flower: (x: 12.8, y: 3.2, s: 1),
+    chests: [],
+    width: 27,
+    height: 13,
+    path: [(-1, 7.0), (3, 7.2), (7, 6.6), (11, 7.4), (15, 7.0), (19, 6.4), (23, 6.8), (24.6, 6.8)],
+    zones: [
+      ZotZone(9.6, 10.4, 3.4, [ZotKind.rauchbaer, ZotKind.glutbrocken], 25, 26),
+      ZotZone(16.8, 3.8, 3.2, [ZotKind.radieska, ZotKind.flammeise], 26, 27),
+      ZotZone(17.2, 10.2, 3.0, [ZotKind.quallala, ZotKind.blubberwal], 26, 27, water: true),
+    ],
+    pond: (x: 17.2, y: 10.2, s: 1.0),
+    camp: (x: 3.6, y: 4.6, s: 1),
+    boss: (x: -20, y: 6, s: 1),
+    bossAside: (x: -20, y: 6, s: 1),
+    trees: [(x: 1.4, y: 3.2, s: 1.15), (x: 6.4, y: 3.0, s: 1.15), (x: 1.6, y: 11.2, s: 1.1), (x: 5.6, y: 11.6, s: 1.0), (x: 13.0, y: 11.6, s: 1.0), (x: 20.2, y: 2.9, s: 1.1), (x: 25.2, y: 3.4, s: 1.15), (x: 21.4, y: 11.6, s: 1.1), (x: 25.4, y: 11.0, s: 1.15)],
+    bushes: [(x: 7.4, y: 5.0, s: 1.0), (x: 13.6, y: 5.4, s: 1.0)],
+    stones: [(x: 3.2, y: 9.2, s: 0.9), (x: 10.0, y: 4.4, s: 0.9), (x: 22.2, y: 8.8, s: 0.9)],
+    berries: [(5.4, 8.6), (12.0, 8.8), (14.4, 8.6), (19.8, 8.0), (9.0, 2.8)],
   );
 }

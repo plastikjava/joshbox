@@ -1,5 +1,6 @@
 import 'dart:math';
 import '../models/zot_area.dart';
+import '../models/zot_secrets.dart';
 import '../models/zot_species.dart';
 
 /// Which places can be walked on, and the way around everything else.
@@ -33,6 +34,9 @@ class ZotGrid {
     }
     block(area.pond.x, area.pond.y, 2.15 * area.pond.s, 1.12 * area.pond.s);
     block(area.camp.x, area.camp.y - 0.1, 0.85, 0.55);
+    for (final o in ZotSecret.of(area)) {
+      if (o.solid) block(o.x, o.y - 0.1, o.kind == SecretKind.cave ? 1.15 : 0.7, 0.45);
+    }
     final b = bossBlocks ? area.boss : area.bossAside;
     block(b.x, b.y - 0.3, 1.5 * b.s, 0.8 * b.s);
     for (final (x, y, _) in area.chests) {
@@ -42,8 +46,8 @@ class ZotGrid {
       for (var c = 0; c < cols; c++) {
         final x = (c + 0.5) * cell, y = (r + 0.5) * cell;
         // Beyond the stump the next area is still being built
-        final end = bossBlocks ? b.x - 0.6 : area.width - (area.last ? 2.2 : 0.3);
-        if (x < (area.index > 0 ? 0.3 : 0.6) || x > end || y < 1.6 || y > area.height - 0.4) _blocked[r * cols + c] = true;
+        final end = area.cave ? area.width - 0.6 : bossBlocks ? b.x - 0.6 : area.width - (area.last ? 2.2 : 0.3);
+        if (x < (area.cave || area.index > 0 ? 0.3 : 0.6) || x > end || y < 1.6 || y > area.height - 0.4) _blocked[r * cols + c] = true;
       }
     }
   }
@@ -143,7 +147,7 @@ class WildZot {
   WildZot(this.kind, this.level, this.zone, this.pos, this.wait) : goal = pos;
 }
 
-enum WorldEventKind { berry, apple, flower, chest, wild, boss, camp, end, next, back }
+enum WorldEventKind { berry, apple, flower, chest, secret, glitter, wild, boss, camp, end, next, back }
 
 class WorldEvent {
   final WorldEventKind kind;
@@ -151,13 +155,14 @@ class WorldEvent {
   final Point<double>? at;
   final int berries;
   final ZotCharm? charm;
-  const WorldEvent(this.kind, {this.wild, this.at, this.berries = 0, this.charm});
+  final ZotSecret? secret;
+  const WorldEvent(this.kind, {this.wild, this.at, this.berries = 0, this.charm, this.secret});
 }
 
 /// The walk through an area, without any screen.
 class ZotWorld {
   static const double speed = 3.7, touch = 0.95;
-  static const double berryTime = 45, spawnTime = 9, appleTime = 80, flowerTime = 90;
+  static const double berryTime = 45, spawnTime = 9, appleTime = 80, flowerTime = 90, glitterTime = 50;
 
   final ZotArea area;
   final Random rng;
@@ -170,6 +175,7 @@ class ZotWorld {
   Point<double>? goal;
   WildZot? chased;
   bool toBoss = false;
+  ZotSecret? wanted; // a stone, gate or cave the hero walks to
 
   final List<WildZot> wilds = [];
   final List<double> _spawnIn; // per zone
@@ -177,24 +183,38 @@ class ZotWorld {
   double flowerIn = 0;
   final Set<ZotCharm> opened; // chests
 
+  /// Secrets that are done. The save owns this set.
+  final Set<String> found;
+  List<ZotSecret> get secrets => ZotSecret.of(area);
+
+  /// Something shiny that shows up again and again somewhere else.
+  Point<double>? glitter;
+  double _glitterIn = 12;
+
+  /// With treasures the hero is faster and gets more out of a bush.
+  double pace = 1;
+  int bushBerries = 3;
+
   /// Whether the trees may give apples, there is a limit for the bag.
   bool wantsApples = true;
   double _peace = 0;
   bool _atCamp = false, _atEnd = false;
 
-  /// [fromRight]: the hero comes back from the next area.
-  ZotWorld(this.area, {this.bossWins = 0, Set<ZotCharm>? opened, bool fromRight = false, Random? rng})
+  /// [fromRight]: the hero comes back from the next area. [start]: he stands
+  /// somewhere else, like in front of a cave.
+  ZotWorld(this.area, {this.bossWins = 0, Set<ZotCharm>? opened, Set<String>? found, bool fromRight = false, Point<double>? start, Random? rng})
       : rng = rng ?? Random(),
         opened = {...?opened},
+        found = found ?? {},
         treeIn = List.filled(area.trees.length, 0),
         _spawnIn = List.filled(area.zones.length, 0),
         berryIn = List.filled(area.berries.length, 0),
         bushIn = List.filled(area.bushes.length, 0) {
     grid = ZotGrid(area, bossBlocks: bossWins == 0);
-    hero = fromRight ? Point(area.width - 2.4, area.path.last.$2 + 0.4) : campPlace;
+    hero = start ?? (fromRight ? Point(area.width - 2.4, area.path.last.$2 + 0.4) : campPlace);
     left = fromRight;
     buddy = Point(hero.x + (fromRight ? 1 : -1), hero.y + 0.1);
-    _atCamp = !fromRight;
+    _atCamp = !fromRight && start == null;
     for (var i = 0; i < area.zones.length; i++) {
       _spawn(i);
     }
@@ -222,6 +242,7 @@ class ZotWorld {
     final p = Point(x, y);
     chased = null;
     toBoss = false;
+    wanted = null;
     for (final w in wilds) {
       // Figures are about 1.3 high and drawn above their feet
       if ((w.pos.x - x).abs() < 0.9 && y < w.pos.y + 0.4 && y > w.pos.y - 1.9) {
@@ -234,11 +255,22 @@ class ZotWorld {
         return;
       }
     }
+    for (final o in secrets) {
+      final big = o.kind == SecretKind.cave;
+      if (chased == null && o.solid && (x - o.x).abs() < (big ? 1.3 : 0.9) && y < o.y + 0.6 && y > o.y - (big ? 2.7 : 2)) {
+        wanted = o;
+        _go(placeAt(o));
+        return;
+      }
+    }
     final b = bossSpot;
     if (chased == null && (x - b.x).abs() < 1.5 * b.s && y < b.y + 0.5 && y > b.y - 2.6 * b.s) toBoss = true;
     _go(chased?.pos ?? (toBoss ? Point(b.x - 2.3 * b.s, b.y + 0.2) : p));
     _peace = min(_peace, 0.3);
   }
+
+  /// Where the hero stands to use it.
+  Point<double> placeAt(ZotSecret o) => o.solid ? Point(o.x, o.y + 0.75) : Point(o.x, o.y);
 
   void _go(Point<double> p) {
     route = grid.way(hero, p);
@@ -250,13 +282,14 @@ class ZotWorld {
     goal = null;
     chased = null;
     toBoss = false;
+    wanted = null;
     walking = false;
   }
 
-  /// After a fight: the wild one is gone, or it leaves the hero alone for a while.
   /// The one the hero ran away from. It waits until the hero was gone or taps it.
   WildZot? spared;
 
+  /// After a fight: the wild one is gone, or it leaves the hero alone for a while.
   void afterFight({WildZot? gone, WildZot? fled, bool lost = false}) {
     stop();
     spared = fled;
@@ -276,6 +309,17 @@ class ZotWorld {
 
   double _chaseIn = 0;
 
+  /// The nearest thing nobody has found yet. A cave counts until it is empty.
+  Point<double>? get nextSecret {
+    final open = [
+      for (final o in secrets)
+        if (!found.contains(o.id) || (o.kind == SecretKind.cave && ZotSecret.of(ZotArea.caves[area.index]).any((x) => !found.contains(x.id)))) Point(o.x, o.y),
+      for (final (x, y, c) in area.chests)
+        if (!opened.contains(c)) Point(x, y),
+    ]..sort((a, b) => a.distanceTo(hero).compareTo(b.distanceTo(hero)));
+    return open.firstOrNull;
+  }
+
   List<WorldEvent> update(double dt) {
     final events = <WorldEvent>[];
     _peace = max(0, _peace - dt);
@@ -285,7 +329,7 @@ class ZotWorld {
       _chaseIn = 0.4;
       _go(chased!.pos);
     }
-    var step = speed * dt;
+    var step = speed * pace * dt;
     while (route.isNotEmpty && step > 0) {
       final d = route.first - hero, far = d.magnitude;
       if (d.x.abs() > 0.05) left = d.x < 0;
@@ -318,7 +362,7 @@ class ZotWorld {
       final b = area.bushes[i];
       if (bushIn[i] == 0 && hero.distanceTo(Point(b.x, b.y)) < 1.55 * b.s) {
         bushIn[i] = berryTime * 1.5;
-        events.add(WorldEvent(WorldEventKind.berry, at: Point(b.x, b.y - 0.6), berries: 3));
+        events.add(WorldEvent(WorldEventKind.berry, at: Point(b.x, b.y - 0.6), berries: bushBerries));
       }
     }
 
@@ -339,6 +383,29 @@ class ZotWorld {
         opened.add(charm);
         events.add(WorldEvent(WorldEventKind.chest, at: Point(x, y), charm: charm));
       }
+    }
+
+    for (final o in secrets) {
+      if (!o.solid && !found.contains(o.id) && hero.distanceTo(Point(o.x, o.y)) < 0.8) {
+        found.add(o.id);
+        events.add(WorldEvent(WorldEventKind.secret, at: Point(o.x, o.y), secret: o));
+      }
+    }
+    if (wanted case final o? when route.isEmpty) {
+      stop();
+      if (hero.distanceTo(placeAt(o)) < 1.2) events.add(WorldEvent(WorldEventKind.secret, at: Point(o.x, o.y), secret: o));
+    }
+    if (glitter case final g?) {
+      if (hero.distanceTo(g) < 0.85) {
+        glitter = null;
+        _glitterIn = glitterTime;
+        events.add(WorldEvent(WorldEventKind.glitter, at: g, berries: 4));
+      }
+    } else if ((_glitterIn -= dt) <= 0) {
+      final p = Point(1.5 + rng.nextDouble() * (area.width - 3), 2.5 + rng.nextDouble() * (area.height - 3.5));
+      // Not beside the hero, and only where he can go
+      if (grid.free(p.x, p.y) && hero.distanceTo(p) > 4 && grid.way(hero, p).last.distanceTo(p) < 0.5) glitter = p;
+      _glitterIn = glitter == null ? 1 : 0;
     }
 
     for (var i = 0; i < _spawnIn.length; i++) {
@@ -381,9 +448,9 @@ class ZotWorld {
         return events..add(const WorldEvent(WorldEventKind.boss));
       }
     }
-    final atEnd = hero.x > area.width - (area.last ? 3.4 : 1.1);
+    final atEnd = !area.cave && hero.x > area.width - (area.last ? 3.4 : 1.1);
     if (atEnd && !_atEnd) events.add(WorldEvent(area.last ? WorldEventKind.end : WorldEventKind.next));
-    if (area.index > 0 && hero.x < 1.0 && left) events.add(const WorldEvent(WorldEventKind.back));
+    if ((area.cave || area.index > 0) && hero.x < 1.0 && left) events.add(const WorldEvent(WorldEventKind.back));
     _atEnd = atEnd;
     return events;
   }

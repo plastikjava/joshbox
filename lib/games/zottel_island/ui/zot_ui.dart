@@ -190,3 +190,9 @@ void helpSign(Canvas c) {
   final t = numberText('?', 2.1, Colors.white);
   t.paint(c, Offset(-t.width / 2, -t.height / 2));
 }
+
+void okSign(Canvas c) {
+  final p = Path()..moveTo(-0.6, 0.05)..lineTo(-0.15, 0.5)..lineTo(0.65, -0.45);
+  c.drawPath(p, line(kInk, 0.5));
+  c.drawPath(p, line(Colors.white, 0.3));
+}

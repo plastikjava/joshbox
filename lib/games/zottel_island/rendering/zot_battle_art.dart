@@ -6,6 +6,7 @@ import '../models/zot_area.dart';
 import '../models/zot_species.dart';
 import 'zot_bosses_more.dart';
 import 'zot_brush.dart';
+import 'zot_ground.dart' show gemShard;
 import 'zot_sprites.dart';
 import 'zot_symbols.dart';
 
@@ -166,8 +167,28 @@ void paintBattleMeadow(Canvas c, Size size, [ZotTheme theme = ZotTheme.meadow]) 
   }
 }
 
+void _paintBattleCave(Canvas c, Size size) {
+  final s = size.height / 800, w = size.width, rng = Random(9), all = Offset.zero & size;
+  c.drawRect(all, Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, size.height), const [Color(0xFF1E2450), Color(0xFF4A4F96), Color(0xFF6A78B8), Color(0xFF3E4A80)], const [0, 0.5, 0.56, 1]));
+  glow(c, Offset(w * 0.5, 300 * s), 520 * s, 260 * s, const Color(0x777FE8E0));
+  for (var i = 0; i < 26; i++) {
+    final x = i / 25 * w, h = (50 + rng.nextDouble() * 130) * s, k = (26 + rng.nextDouble() * 26) * s;
+    c.drawPath(polygon([Offset(x - k, -2), Offset(x + k, -2), Offset(x + k * 0.1, h)]), fill(i.isEven ? const Color(0xFF151A3E) : const Color(0xFF232A5A)));
+  }
+  for (var i = 0; i < 15; i++) {
+    final x = (i + rng.nextDouble()) / 15 * w, h = (60 + rng.nextDouble() * 90) * s, col = const [Color(0xFFB07BFF), Color(0xFF5AC8FF), Color(0xFF55E0B0), Color(0xFFFF8AD0)][i % 4];
+    glow(c, Offset(x, 420 * s), h, h, tint(col, 0.3).withValues(alpha: 0.4));
+    i.isEven ? gemShard(c, x, 446 * s, h, col) : mushroom(c, x, 440 * s, h * 0.42, col);
+  }
+  for (var i = 0; i < 160; i++) {
+    final y = 455 + rng.nextDouble() * 345, k = (y - 400) / 60 * s;
+    c.drawOval(Rect.fromCenter(center: Offset(rng.nextDouble() * w, y * s), width: k * 4, height: k * 1.6), fill(i.isEven ? const Color(0x44202548) : const Color(0x33DDE6FF)));
+  }
+}
+
 /// The beach with the sea, or the mountain that smokes.
 void _paintBattleFar(Canvas c, Size size, ZotTheme theme) {
+  if (theme == ZotTheme.cave) return _paintBattleCave(c, size);
   final s = size.height / 800, w = size.width, beach = theme == ZotTheme.beach, rng = Random(7);
   c.drawRect(Offset.zero & size, Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, 440 * s), beach ? const [Color(0xFF3FB2F5), Color(0xFFA8E6FF), Color(0xFFFFF6D8)] : const [Color(0xFF4A2F5E), Color(0xFFC2576A), Color(0xFFFFB56B)], const [0, 0.65, 1]));
   if (beach) {
@@ -360,7 +381,7 @@ void paintBattle(Canvas c, Size size, BattleLook b, {bool background = true, Zot
     } else {
       // Comes with growing up: only a shadow so far
       c.drawCircle(r.center, r.width * 0.28, fill(const Color(0x55FFFFFF)));
-      z.shadowOf(c, b.mine.big, r.center + Offset(0, r.width * 0.2), r.width * 0.18);
+      z.shadowOf(c, b.mine.next, r.center + Offset(0, r.width * 0.2), r.width * 0.18);
     }
   });
   face(BattleButton.bubble, const Color(0xFF3FC6D8), enabled: b.boss == null, glowing: b.catchEase > 0.6 ? pulse : 0, (r) {

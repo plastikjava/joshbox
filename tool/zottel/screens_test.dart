@@ -17,7 +17,11 @@ import 'package:joshbox/games/zottel_island/ui/zot_battle_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_care_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_book_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_help_screen.dart';
+import 'package:joshbox/games/zottel_island/models/zot_secrets.dart';
+import 'package:joshbox/games/zottel_island/ui/zot_item_card.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_map_screen.dart';
+import 'package:joshbox/games/zottel_island/ui/zot_puzzle_screen.dart';
+import 'package:joshbox/games/zottel_island/ui/zot_team_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_world_screen.dart';
 
 final _out = Platform.environment['ZOT_OUT'] ?? 'build/zottel';
@@ -151,6 +155,59 @@ void main() {
         await t.tapAt(t.getCenter(find.byKey(ValueKey(k))));
         await _run(t, 1);
         await _shot(t, '${tag}_9_buch_${k.name}');
+      }
+      s.zottel
+        ..treasures.addAll([ZotTreasure.boots, ZotTreasure.lens])
+        ..found.addAll(['m_dig1', 'm_cave'])
+        ..known.addAll(['treasure:boots', 'treasure:lens', 'charm:feather', 'zot:erbsenkoenig', 'area:cave0', 'thing:puzzle', 'thing:gate', 'thing:dig', 'thing:glitter'])
+        ..fresh.clear();
+      await _put(t, size, ZotTeamScreen(key: UniqueKey(), appState: s, sound: sound));
+      await _run(t, 1);
+      await _shot(t, '${tag}_c_team');
+      final page = t.state<ZotTeamScreenState>(find.byType(ZotTeamScreen));
+      await t.tapAt(page.cell(ZotKind.radi, size).center);
+      await _run(t, 0.5);
+      await _shot(t, '${tag}_c_team_neu');
+      await _put(t, size, ZotItemCard(key: UniqueKey(), appState: s, sound: sound, item: ZotTreasure.basket, found: true));
+      await _run(t, 1);
+      await _shot(t, '${tag}_c_schatz');
+      await _put(t, size, ZotItemCard(key: UniqueKey(), appState: s, sound: sound, item: ZotCharm.feather, candidate: ZotKind.loewi));
+      await _run(t, 1);
+      await _shot(t, '${tag}_c_bringer');
+      for (final p in ZotPuzzle.values) {
+        await _put(t, size, ZotPuzzleScreen(key: UniqueKey(), appState: s, sound: sound, puzzle: p, level: 2, rng: Random(3)));
+        await _run(t, 1.2);
+        if (p == ZotPuzzle.memory) {
+          await t.tapAt(t.state<ZotPuzzleScreenState>(find.byType(ZotPuzzleScreen)).spot(1, size).center);
+          await _run(t, 0.6);
+        }
+        await _shot(t, '${tag}_d_${p.name}');
+      }
+      await _put(t, size, ZotBookScreen(key: UniqueKey(), appState: s, sound: sound));
+      await t.tapAt(t.getCenter(find.byKey(const ValueKey(BookChapter.things))));
+      await _run(t, 0.3);
+      await t.tapAt(t.state<ZotBookScreenState>(find.byType(ZotBookScreen)).cell(17, size).center);
+      await _run(t, 0.6);
+      await _shot(t, '${tag}_c_buch_schatz');
+      await _put(t, size, ZotWorldScreen(key: UniqueKey(), appState: s, sound: sound));
+      await _run(t, 1);
+      for (final a in ZotArea.caves) {
+        s.zottel.area = a.index;
+        t.state<ZotWorldScreenState>(find.byType(ZotWorldScreen)).enterCave(a.index);
+        await _run(t, 1.5);
+        await _shot(t, '${tag}_e_hoehle${a.index}');
+      }
+      s.zottel.area = 0;
+      await _put(t, size, ZotWorldScreen(key: UniqueKey(), appState: s, sound: sound));
+      await _run(t, 1);
+      for (final o in ZotSecret.of(ZotArea.meadow)) {
+        final w = t.state<ZotWorldScreenState>(find.byType(ZotWorldScreen)).world..wilds.clear();
+        w
+          ..stop()
+          ..hero = Point(o.x + 1.6, o.y + 0.9)
+          ..buddy = Point(o.x + 2.6, o.y + 0.9);
+        await _run(t, 2.2);
+        await _shot(t, '${tag}_f_${o.id}');
       }
       await _put(t, size, ZotMapScreen(key: UniqueKey(), appState: s, sound: sound));
       await _run(t, 1);

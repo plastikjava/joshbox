@@ -7,10 +7,10 @@ import '../models/zot_species.dart';
 Uint8List zotVoice(ZotKind kind) {
   const rate = 22050;
   final r = Random(kind.small.index * 31 + 7);
-  final base = (430 + r.nextInt(5) * 85) * (kind.grown ? 0.55 : 1);
+  final base = (430 + r.nextInt(5) * 85) * const [1.0, 0.55, 0.42][kind.stage];
   final syllables = 2 + r.nextInt(2);
   final notes = [for (var i = 0; i < syllables; i++) base * pow(2, const [0, 3, 5, 7, 10, 12][r.nextInt(6)] / 12)];
-  final each = (kind.grown ? 0.2 : 0.14) * rate;
+  final each = const [0.14, 0.2, 0.26][kind.stage] * rate;
   final samples = Float64List((each * syllables * 1.1).ceil());
   var phase = 0.0;
   for (var i = 0; i < samples.length; i++) {
@@ -30,6 +30,17 @@ Uint8List zotVoice(ZotKind kind) {
       ZotElement.water => sine + sin(phase * 4 * pi) * 0.2,
     };
     samples[i] = tone * min(1, t * 14) * pow(1 - t, 0.7) * 0.42;
+  }
+  return _wav(samples, rate);
+}
+
+/// A clear bell for the singing game, [i] from 0 to 3.
+Uint8List zotNote(int i) {
+  const rate = 22050;
+  final f = 523.25 * pow(2, const [0, 4, 7, 12][i] / 12), samples = Float64List((rate * 0.5).round());
+  for (var k = 0; k < samples.length; k++) {
+    final t = k / rate;
+    samples[k] = (sin(2 * pi * f * t) + sin(4 * pi * f * t) * 0.25) * min(1, t * 90) * pow(1 - k / samples.length, 1.6) * 0.45;
   }
   return _wav(samples, rate);
 }

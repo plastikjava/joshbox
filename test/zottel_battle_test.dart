@@ -5,6 +5,7 @@ import 'package:joshbox/games/zottel_island/logic/zot_battle.dart';
 import 'package:joshbox/games/zottel_island/logic/zot_growth.dart';
 import 'package:joshbox/games/zottel_island/models/zot_area.dart';
 import 'package:joshbox/games/zottel_island/models/zot_save.dart';
+import 'package:joshbox/games/zottel_island/models/zot_secrets.dart';
 import 'package:joshbox/games/zottel_island/models/zot_species.dart';
 import 'package:joshbox/games/zottel_island/models/zot_tasks.dart';
 
@@ -87,10 +88,10 @@ class _Area {
       final toBoss = a.normal >= 14 && sinceBoss > 6;
       // Flower and campfire are never far, apples grow on the way
       if (save.mons.values.any((m) => m.health < 0.35) || toBoss || save.teamMons.every((m) => m.tired)) save.heal();
-      if (r.nextDouble() < 0.5) save.apples = min(ZotGrowth.maxApples, save.apples + 1);
+      if (r.nextDouble() < 0.5) save.apples = min(save.maxApples, save.apples + 1);
       final b = toBoss
-          ? ZotBattle(team: save.teamMons, wild: area.guard.body, wildLevel: area.guard.level(0), boss: area.guard, apples: save.apples, mercy: save.count('lost:${area.guard.name}'), rng: r)
-          : ZotBattle(team: save.teamMons, wild: zone.kinds[r.nextInt(zone.kinds.length)], wildLevel: zone.level(r, 0), apples: save.apples, rng: r);
+          ? ZotBattle(team: save.teamMons, wild: area.guard.body, wildLevel: area.guard.level(0), boss: area.guard, apples: save.apples, mercy: save.count('lost:${area.guard.name}'), gear: save.treasures, rng: r)
+          : ZotBattle(team: save.teamMons, wild: zone.kinds[r.nextInt(zone.kinds.length)], wildLevel: zone.level(r, 0), apples: save.apples, gear: save.treasures, rng: r);
       _fight(b, who, r, wantsCatch: who != _Player.child || r.nextDouble() < 0.7);
       if (toBoss) {
         a.tries++;
@@ -107,6 +108,16 @@ class _Area {
       settle(save, b);
       for (final c in area.chests) {
         if (a.normal > 9 && save.charms.add(c.$3)) save.wear(c.$3, save.teamMons[r.nextInt(save.team.length)]);
+      }
+      // Secrets are found one by one, the child overlooks more of them
+      final hidden = [...ZotSecret.of(area), ...ZotSecret.of(ZotArea.caves[area.index])].where((x) => !save.found.contains(x.id)).toList();
+      if (hidden.isNotEmpty && r.nextDouble() < (who == _Player.child ? 0.2 : 0.45)) {
+        final x = hidden[r.nextInt(hidden.length)];
+        save
+          ..found.add(x.id)
+          ..berries += x.berries
+          ..apples = min(save.maxApples, save.apples + x.apples);
+        if (x.gift != null) save.treasures.add(x.gift!);
       }
       for (final t in ZotTask.current(save)) {
         t.take(save);
@@ -184,7 +195,7 @@ void main() {
           for (var s = 0; s < 200; s++)
             () {
               final r = Random(s), kinds = [...ZotKind.smallOnes]..shuffle(r);
-              final b = ZotBattle(team: [for (final k in kinds.take(3)) ZotMon(k.big, level: boss.base - 3)], wild: boss.body, wildLevel: boss.base, boss: boss, apples: 1, rng: r);
+              final b = ZotBattle(team: [for (final k in kinds.take(3)) ZotMon(k.next, level: boss.base - 3)], wild: boss.body, wildLevel: boss.base, boss: boss, apples: 1, rng: r);
               while (!b.finished) {
                 if (b.phase == BattlePhase.swap) {
                   b.swap([0, 1, 2].firstWhere(b.canSwap));
@@ -284,6 +295,76 @@ void main() {
     expect({for (final x in ZotArea.all) for (final c in x.chests) c.$3}, ZotCharm.values.toSet());
   });
 
+  test('three steps for every species, each at its level', () {
+    expect((ZotKind.values.length, ZotKind.smallOnes.length), (45, 15));
+    for (final small in ZotKind.smallOnes) {
+      final m = ZotMon(small, level: 9);
+      expect(m.grow(), isFalse);
+      m.level = 10;
+      expect((m.grow(), m.kind.stage, m.canGrow), (true, 1, false));
+      m.level = 24;
+      expect((m.grow(), m.kind.stage, m.kind.next), (true, 2, m.kind));
+      expect((m.kind.small, m.kind.element, m.kind.trick), (small, small.element, small.trick));
+      m.level = 50;
+      expect(m.canGrow, isFalse);
+      expect(small.family.toSet(), hasLength(3));
+    }
+    // The last step also comes back out of the save
+    final save = ZotSave()..welcome(ZotKind.radi, 30);
+    save.mons[ZotKind.radi]!
+      ..grow()
+      ..grow();
+    final copy = ZotSave()..load(jsonDecode(jsonEncode(save.toJson())));
+    expect(copy.mons[ZotKind.radi]!.kind, ZotKind.primaradi);
+    expect(copy.known, containsAll(['zot:radi', 'zot:radieska', 'zot:primaradi']));
+  });
+
+  test('all treasures are hidden once and really help', () {
+    final all = [for (final a in ZotArea.every) ...ZotSecret.of(a)];
+    expect(all.map((x) => x.id).toSet(), hasLength(all.length));
+    expect([for (final x in all) if (x.gift != null) x.gift!]..sort((a, b) => a.index - b.index), ZotTreasure.values);
+    expect(all.where((x) => x.kind == SecretKind.puzzle).every((x) => x.puzzle != null), isTrue);
+    expect(all.map((x) => x.puzzle).nonNulls.toSet(), ZotPuzzle.values.toSet());
+
+    ZotBattle fight(Set<ZotTreasure> gear) => ZotBattle(team: [ZotMon(ZotKind.loewi, level: 5)], wild: ZotKind.moosel, wildLevel: 5, gear: gear, rng: Random(1));
+    expect(fight({ZotTreasure.wand}).catchChance, greaterThan(fight({}).catchChance));
+    double left(Set<ZotTreasure> gear) => (fight(gear)..attack(ZotMove.paw)).wildHp;
+    expect(left({ZotTreasure.crown}), lessThan(left({})));
+
+    ZotSave after(Set<ZotTreasure> gear) {
+      final save = ZotSave()..welcome(ZotKind.loewi, 30)..treasures.addAll(gear);
+      save.lead!.health = 0.5;
+      final b = ZotBattle(team: save.teamMons, wild: ZotKind.moosel, wildLevel: 1, rng: Random(1));
+      while (!b.finished) {
+        b.attack(ZotMove.paw);
+      }
+      expect(b.phase, BattlePhase.won);
+      settle(save, b);
+      return save;
+    }
+
+    expect(after({ZotTreasure.coin}).berries, after({}).berries + 3);
+    expect(after({ZotTreasure.stone}).lead!.health, greaterThan(after({}).lead!.health));
+    final (plain, spoon) = (ZotSave()..welcome(ZotKind.loewi, 9)..berries = 1, ZotSave()..welcome(ZotKind.loewi, 9)..berries = 1..treasures.add(ZotTreasure.spoon));
+    feed(plain, plain.lead!);
+    feed(spoon, spoon.lead!);
+    expect(spoon.lead!.xp, greaterThan(plain.lead!.xp));
+    spoon
+      ..treasures.add(ZotTreasure.bag)
+      ..apples = 15
+      ..found.add('m_dig1');
+    final copy = ZotSave()..load(jsonDecode(jsonEncode(spoon.toJson())));
+    expect(copy.apples, 15);
+    expect(copy.treasures, {ZotTreasure.spoon, ZotTreasure.bag});
+    expect(copy.found, {'m_dig1'});
+  });
+
+  test('the book has a page for everything', () {
+    for (final id in ['thing:dig', 'thing:puzzle', 'thing:gate', 'thing:glitter', for (final t in ZotTreasure.values) 'treasure:${t.name}', for (final a in ZotArea.every) 'area:${a.id}', for (final k in ZotKind.values) 'zot:${k.id}']) {
+      expect(ZotSave().discover(id), isTrue);
+    }
+  });
+
   test('tasks give their present once', () {
     final save = ZotSave()..welcome(ZotKind.loewi, 1);
     final t = ZotTask.all.first;
@@ -308,7 +389,7 @@ void main() {
           expect(ZotGrowth.hp(k, l + 1, s), greaterThan(ZotGrowth.hp(k, l, s)));
           expect(ZotGrowth.attack(k, l + 1, s), greaterThan(ZotGrowth.attack(k, l, s)));
           if (s > 0) expect(ZotGrowth.hp(k, l, s), greaterThan(ZotGrowth.hp(k, l, s - 1)));
-          if (!k.grown) expect(ZotGrowth.hp(k.big, l, s), greaterThan(ZotGrowth.hp(k, l, s)));
+          if (k.stage < 2) expect(ZotGrowth.hp(k.next, l, s), greaterThan(ZotGrowth.hp(k, l, s)));
         }
       }
     }

@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../models/zot_area.dart';
+import '../models/zot_species.dart';
 import 'zot_brush.dart';
 import 'zot_bosses_more.dart';
 import 'zot_symbols.dart';
@@ -32,11 +33,14 @@ class MeadowGround {
   final int seed;
   final double pondScale;
   final ZotTheme theme;
-  const MeadowGround(this.size, this.path, this.pond, {this.seed = 5, this.pondScale = 1, this.theme = ZotTheme.meadow});
+  const MeadowGround(this.size, this.path, this.pond, {this.seed = 5, this.pondScale = 1, this.theme = ZotTheme.meadow, this.tone = 0});
 
-  Color get _light => const [Color(0xFFB9EC6E), Color(0xFFFFF0C4), Color(0xFFB08A92)][theme.index];
-  Color get _mid => const [Color(0xFF84D158), Color(0xFFF9DE9E), Color(0xFF8F6B7C)][theme.index];
-  Color get _dark => const [Color(0xFF55B14C), Color(0xFFE9C177), Color(0xFF6B4C64)][theme.index];
+  /// Color of a cave: 0 mushrooms, 1 corals, 2 crystals.
+  final int tone;
+
+  Color get _light => const [Color(0xFFB9EC6E), Color(0xFFFFF0C4), Color(0xFFB08A92), null][theme.index] ?? const [Color(0xFF6C7FB0), Color(0xFF4FA3B5), Color(0xFF9A74B8)][tone];
+  Color get _mid => const [Color(0xFF84D158), Color(0xFFF9DE9E), Color(0xFF8F6B7C), null][theme.index] ?? const [Color(0xFF4D5C8C), Color(0xFF347C95), Color(0xFF70508F)][tone];
+  Color get _dark => const [Color(0xFF55B14C), Color(0xFFE9C177), Color(0xFF6B4C64), null][theme.index] ?? const [Color(0xFF343F6B), Color(0xFF205A75), Color(0xFF4B3268)][tone];
   bool get _green => theme == ZotTheme.meadow;
 
   Path get _way {
@@ -58,6 +62,7 @@ class MeadowGround {
     }
     if (theme == ZotTheme.beach) _sand(canvas, rng);
     if (theme == ZotTheme.volcano) _rock(canvas, rng);
+    if (theme == ZotTheme.cave) _caveFloor(canvas, rng);
     for (var i = 0; i < size.width * size.height * 8 && _green; i++) {
       final o = any(), h = r(0.08, 0.2), c = Color.lerp(_light, _dark, rng.nextDouble())!;
       canvas.drawLine(o, o + Offset(r(-0.06, 0.06), -h), line(i % 5 == 0 ? tint(c, 0.3) : shade(c, 0.1), 0.035));
@@ -68,6 +73,7 @@ class MeadowGround {
       (Color(0xFFB98B52), Color(0xFFEFD29B), Color(0xFFFAE6B8)),
       (Color(0xFFC79A5C), Color(0xFFE6B878), Color(0xFFF0CB90)),
       (Color(0xFF4A3548), Color(0xFFC9A79A), Color(0xFFDDBFAE)),
+      (Color(0xFF2B2F55), Color(0xFF8E97C4), Color(0xFFAEB6DD)),
     ][theme.index];
     canvas.drawPath(way.shift(const Offset(0, 0.1)), blurred(_green ? const Color(0x66285A28) : const Color(0x55402030), 0.12, 1.5));
     canvas.drawPath(way, line(edge, 1.36));
@@ -86,6 +92,7 @@ class MeadowGround {
     _pond(canvas, rng);
     if (theme == ZotTheme.beach) _sea(canvas);
     if (theme == ZotTheme.volcano) _lava(canvas);
+    if (theme == ZotTheme.cave) _caveWall(canvas, rng);
     if (!_green) return;
     // Flowers in groups
     for (var g = 0; g < size.width * size.height / 7; g++) {
@@ -160,6 +167,49 @@ class MeadowGround {
     }
   }
 
+  static const _glows = [Color(0xFF8CFFD0), Color(0xFFFF9AB8), Color(0xFFE6A8FF)];
+
+  void _caveFloor(Canvas canvas, Random rng) {
+    for (var i = 0; i < size.width * size.height * 2; i++) {
+      final o = Offset(rng.nextDouble() * size.width, rng.nextDouble() * size.height), k = 0.04 + rng.nextDouble() * 0.08;
+      canvas.drawOval(Rect.fromCenter(center: o, width: k * 2, height: k * 1.2), fill(i.isEven ? const Color(0x55202548) : const Color(0x44DDE6FF)));
+    }
+    // Pools of light and little lights
+    for (var i = 0; i < size.width; i++) {
+      final o = Offset(rng.nextDouble() * size.width, 2 + rng.nextDouble() * (size.height - 2.4)), k = 0.5 + rng.nextDouble();
+      canvas.drawOval(Rect.fromCenter(center: o, width: k * 2.4, height: k * 1.2), blurred(_glows[tone].withValues(alpha: 0.2), 0.4));
+      final h = 0.12 + rng.nextDouble() * 0.12;
+      if (tone == 0) {
+        mushroom(canvas, o.dx, o.dy, h, const [Color(0xFF55E0B0), Color(0xFF8AA8FF)][i % 2]);
+      } else if (tone == 1) {
+        i % 3 == 0 ? solid(canvas, starPath(o, 0.2, inner: 0.5), const Color(0xFFFF9A7A), edge: 0.03) : at(canvas, o.dx, o.dy, () => shellSign(canvas), sx: 0.13);
+      } else {
+        gemShard(canvas, o.dx, o.dy, h * 2, const [Color(0xFFE6A8FF), Color(0xFF8AE0FF), Color(0xFFFFB0D8)][i % 3]);
+      }
+    }
+  }
+
+  /// Rock with teeth along the upper edge.
+  void _caveWall(Canvas canvas, Random rng) {
+    Path edge(double y) {
+      final p = Path()..moveTo(-1, -1)..lineTo(-1, y);
+      for (var x = -1.0; x < size.width + 1; x += 0.9) {
+        p.lineTo(x + 0.45, y + 0.3 + sin(x * 3) * 0.22);
+        p.lineTo(x + 0.9, y - 0.1 + cos(x * 2) * 0.08);
+      }
+      return p..lineTo(size.width + 1, -1)..close();
+    }
+
+    canvas.drawPath(edge(1.35), blurred(const Color(0x99101430), 0.25));
+    canvas.drawPath(edge(1.15), fill(shade(_dark, 0.3)));
+    canvas.drawPath(edge(0.8), fill(shade(_dark, 0.55)));
+    for (var x = 0.6; x < size.width; x += 1.3) {
+      final o = Offset(x + rng.nextDouble() * 0.6, 0.25 + rng.nextDouble() * 0.5);
+      glow(canvas, o, 0.3, 0.3, _glows[tone].withValues(alpha: 0.8));
+      canvas.drawCircle(o, 0.05, fill(Colors.white));
+    }
+  }
+
   /// A river of lava along the upper edge.
   void _lava(Canvas canvas) {
     Path bank(double y) {
@@ -193,8 +243,8 @@ class MeadowGround {
 
   void _pond(Canvas canvas, Random rng) {
     Path shape(double k) => fluff(_pondSize.width * k, _pondSize.height * k, 9, bump: 0.07).shift(pond);
-    canvas.drawPath(shape(1.1), fill(const [Color(0xFF6A8F3C), Color(0xFFC79A5C), Color(0xFF4A3548)][theme.index]));
-    canvas.drawPath(shape(1.05), fill(const [Color(0xFFEED9A2), Color(0xFFE6B878), Color(0xFFE8DCC8)][theme.index]));
+    canvas.drawPath(shape(1.1), fill(const [Color(0xFF6A8F3C), Color(0xFFC79A5C), Color(0xFF4A3548), Color(0xFF232B52)][theme.index]));
+    canvas.drawPath(shape(1.05), fill(const [Color(0xFFEED9A2), Color(0xFFE6B878), Color(0xFFE8DCC8), Color(0xFFA9B2DC)][theme.index]));
     final water = shape(0.97), b = water.getBounds();
     canvas.drawPath(water, vertical(b, const Color(0xFF2C8FDC), const Color(0xFF6FD8F7)));
     canvas.save();
@@ -228,11 +278,56 @@ class MeadowGround {
 }
 
 /// The tree of the area. They all carry apples.
-ZotProp treeOf(ZotTheme theme, double x, double y, double s, {int seed = 1, bool full = true}) => switch (theme) {
+ZotProp treeOf(ZotTheme theme, double x, double y, double s, {int seed = 1, bool full = true, int tone = 0}) => switch (theme) {
+      ZotTheme.cave => _caveTree(x, y, s, seed: seed, full: full, tone: tone),
       ZotTheme.meadow => appleTree(x, y, s, seed: seed, full: full),
       ZotTheme.beach => _palm(x, y, s, seed: seed, full: full),
       ZotTheme.volcano => appleTree(x, y, s, seed: seed, full: full, leaves: const [Color(0xFFB33A3A), Color(0xFFD9542E), Color(0xFFF08A2E), Color(0xFFFFB04A)], bark: const Color(0xFF4F3A48)),
     };
+
+/// Giant mushroom, coral or crystal, depending on the cave.
+ZotProp _caveTree(double x, double y, double s, {required int seed, required bool full, required int tone}) => (
+      y: y,
+      draw: (c) => at(c, x, y, () {
+            glow(c, const Offset(0.1, 0), 1.1, 0.34, const Color(0x99101430));
+            switch (tone) {
+              case 0:
+                final col = const [Color(0xFF3FCFA0), Color(0xFF7C8CFF), Color(0xFFB07BFF)][seed % 3];
+                glow(c, const Offset(0, -1.4), 1.5, 1.2, tint(col, 0.4).withValues(alpha: 0.55));
+                bar(c, const Rect.fromLTRB(-0.26, -1.3, 0.26, 0.1), 0.2, const Color(0xFFE6E9FF), edge: 0.05);
+                solid(c, Path()..moveTo(-1.1, -1.05)..cubicTo(-1.05, -2.4, 1.05, -2.4, 1.1, -1.05)..quadraticBezierTo(0, -0.72, -1.1, -1.05)..close(), col, edge: 0.06);
+                for (final (dx, dy, r) in const [(-0.6, -1.45, 0.14), (0.1, -1.8, 0.17), (0.65, -1.4, 0.13), (-0.15, -1.3, 0.1)]) {
+                  c.drawCircle(Offset(dx, dy), r, fill(const Color(0xDDF4FFFA)));
+                }
+              case 1:
+                final col = const [Color(0xFFFF7A8A), Color(0xFFFFA25A), Color(0xFFFF8AC8)][seed % 3];
+                final p = Path();
+                for (final (dx, h) in const [(-0.75, 1.3), (-0.3, 1.9), (0.25, 1.6), (0.75, 1.2)]) {
+                  p..moveTo(dx * 0.2, 0)..quadraticBezierTo(dx * 0.5, -h * 0.5, dx, -h)..moveTo(dx * 0.62, -h * 0.6)..quadraticBezierTo(dx * 0.6 + 0.3, -h * 0.7, dx * 0.6 + 0.36, -h * 0.95);
+                }
+                c.drawPath(p, line(shade(col, 0.45), 0.36));
+                c.drawPath(p, line(col, 0.26));
+                c.drawPath(p.shift(const Offset(-0.05, -0.02)), line(tint(col, 0.4), 0.06));
+              default:
+                final col = const [Color(0xFFB07BFF), Color(0xFF5AC8FF), Color(0xFFFF8AD0)][seed % 3];
+                glow(c, const Offset(0, -0.9), 1.4, 1.4, tint(col, 0.4).withValues(alpha: 0.5));
+                for (final (dx, h, a) in const [(-0.45, 1.4, -0.35), (0.5, 1.3, 0.38), (0.0, 2.1, 0.0), (-0.75, 0.8, -0.6), (0.75, 0.75, 0.65)]) {
+                  at(c, dx * 0.6, 0, () => gemShard(c, 0, 0.05, h, col), turn: a);
+                }
+            }
+            for (final (dx, dy) in const [(-0.7, -0.95), (0.05, -0.85), (0.75, -1.0)]) {
+              if (!full) continue;
+              ball(c, dx, dy, 0.14, 0.14, const Color(0xFFF0433F), edge: 0.035);
+              shine(c, dx - 0.04, dy - 0.05, 0.035, 0.02);
+            }
+          }, sx: s * 0.95),
+    );
+
+/// A crystal of height [h] that grows from the point.
+void gemShard(Canvas c, double x, double y, double h, Color col) => at(c, x, y, () {
+      solid(c, polygon(const [Offset(-0.13, 0), Offset(-0.18, -0.68), Offset(0, -1), Offset(0.18, -0.68), Offset(0.13, 0)]), col, edge: 0.05);
+      c.drawPath(polygon(const [Offset(-0.12, -0.64), Offset(0, -0.88), Offset(-0.02, -0.1), Offset(-0.09, -0.1)]), fill(const Color(0x99FFFFFF)));
+    }, sx: h);
 
 ZotProp _palm(double x, double y, double s, {int seed = 1, bool full = true}) => (
       y: y,
@@ -286,13 +381,13 @@ ZotProp healFlower(double x, double y, {required bool open, double time = 0}) =>
     );
 
 /// Points to the next area.
-ZotProp waySign(double x, double y, ZotTheme to, {bool left = false}) => (
+ZotProp waySign(double x, double y, ZotArea to, {bool left = false}) => (
       y: y,
       draw: (c) => at(c, x, y, () {
             glow(c, Offset.zero, 0.7, 0.22, const Color(0x88203818));
             bar(c, const Rect.fromLTRB(-0.09, -1.5, 0.09, 0.05), 0.05, const Color(0xFF9A6A3F), edge: 0.045);
             at(c, 0, -1.25, () => solid(c, polygon(const [Offset(-0.8, -0.42), Offset(0.6, -0.42), Offset(1.05, 0), Offset(0.6, 0.42), Offset(-0.8, 0.42)]), const Color(0xFFD9A05E), edge: 0.05), sx: left ? -1 : 1, sy: 1);
-            at(c, left ? 0.12 : -0.12, -1.25, () => areaSign(c, to), sx: 0.36);
+            at(c, left ? 0.12 : -0.12, -1.25, () => areaSign(c, to.theme, to.index), sx: 0.36);
           }),
     );
 
@@ -342,11 +437,12 @@ void berry(Canvas c, Offset o, double r) {
   leaf(c, o.dx, o.dy - r * 0.8, r * 1.1, 0.9, const Color(0xFF5CC24A), wide: 0.5);
 }
 
-const _bush = [Color(0xFF3F9E45), Color(0xFF6FAE3F), Color(0xFFB8503A)];
+const _bush = [Color(0xFF3F9E45), Color(0xFF6FAE3F), Color(0xFFB8503A), Color(0xFF3F8F9A)];
 const _grasses = [
   [Color(0xFF3F9E45), Color(0xFF57B94A), Color(0xFF7FD657), Color(0xFF2F8A44)],
   [Color(0xFF8FB04A), Color(0xFFB7C75A), Color(0xFFDDD67A), Color(0xFF6F9A42)],
   [Color(0xFFC9442E), Color(0xFFE8702E), Color(0xFFFFA63E), Color(0xFF9A2F3A)],
+  [Color(0xFF3F9FA8), Color(0xFF5AC8C0), Color(0xFF9AF0D8), Color(0xFF3A6FA0)],
 ];
 
 /// Grass so high that figures stand up to the hips in it.
@@ -371,8 +467,8 @@ ZotProp stone(double x, double y, double s, {ZotTheme theme = ZotTheme.meadow}) 
       y: y,
       draw: (c) => at(c, x, y, () {
             glow(c, const Offset(0.05, 0), 0.62, 0.18, const Color(0x88203818));
-            solid(c, Path()..moveTo(-0.5, 0.02)..cubicTo(-0.55, -0.35, -0.2, -0.56, 0.05, -0.52)..cubicTo(0.4, -0.5, 0.56, -0.2, 0.5, 0.02)..quadraticBezierTo(0, 0.12, -0.5, 0.02)..close(), const [Color(0xFFB6BECC), Color(0xFFD9C3A8), Color(0xFF6A5A70)][theme.index], edge: 0.05);
-            c.drawPath(Path()..moveTo(0.1, -0.4)..lineTo(0.02, -0.22)..lineTo(0.14, -0.1), line(const [Color(0xFF7C8598), Color(0xFFA08468), Color(0xFFFF9A3A)][theme.index], 0.035));
+            solid(c, Path()..moveTo(-0.5, 0.02)..cubicTo(-0.55, -0.35, -0.2, -0.56, 0.05, -0.52)..cubicTo(0.4, -0.5, 0.56, -0.2, 0.5, 0.02)..quadraticBezierTo(0, 0.12, -0.5, 0.02)..close(), const [Color(0xFFB6BECC), Color(0xFFD9C3A8), Color(0xFF6A5A70), Color(0xFF6A74A8)][theme.index], edge: 0.05);
+            c.drawPath(Path()..moveTo(0.1, -0.4)..lineTo(0.02, -0.22)..lineTo(0.14, -0.1), line(const [Color(0xFF7C8598), Color(0xFFA08468), Color(0xFFFF9A3A), Color(0xFFB8F0FF)][theme.index], 0.035));
             if (theme == ZotTheme.meadow) solid(c, fluff(0.26, 0.1, 7, bump: 0.25).shift(const Offset(-0.12, -0.44)), const Color(0xFF7CC043), edge: 0.035);
           }, sx: s),
     );
@@ -420,4 +516,92 @@ ZotProp barrier(double x, double y, double s, {double shake = 0}) => (
               bar(c, Rect.fromLTRB(-1.05, dy - 0.05, -0.07, dy + 0.08), 0.05, const Color(0xFFE0702B), edge: 0.035);
             }
           }, sx: s),
+    );
+
+/// Earth that glitters: dig here. [found] leaves a hole.
+ZotProp digSpot(double x, double y, {required bool found, double time = 0}) => (
+      y: y - 0.3,
+      draw: (c) {
+        solid(c, fluff(0.52, 0.24, 9, bump: 0.12).shift(Offset(x, y)), const Color(0xFFB98B52), edge: 0.04);
+        c.drawOval(Rect.fromCenter(center: Offset(x, y - 0.01), width: 0.62, height: 0.26), fill(Color(found ? 0xFF4A2F20 : 0xFFD9AE72)));
+        if (found) return;
+        for (final (dx, dy, turn) in const [(0.0, -0.06, 0.785), (0.0, -0.06, -0.785)]) {
+          at(c, x + dx, y + dy, () => c.drawLine(const Offset(-0.17, 0), const Offset(0.17, 0), line(const Color(0xFFE0452E), 0.09)), turn: turn);
+        }
+        for (var i = 0; i < 4; i++) {
+          final k = max(0.0, sin(time * 3 + i * 1.6));
+          if (k > 0.05) c.drawPath(starPath(Offset(x + sin(i * 2.2) * 0.5, y - 0.35 - cos(i * 1.4).abs() * 0.4), 0.2 * k, points: 4, inner: 0.3), fill(const Color(0xFFFFF3A8)));
+        }
+      },
+    );
+
+/// Stone with a puzzle on it.
+ZotProp puzzleStone(double x, double y, {required bool solved, double time = 0}) => (
+      y: y,
+      draw: (c) => at(c, x, y, () {
+            glow(c, const Offset(0, 0), 0.9, 0.26, const Color(0x88203818));
+            if (!solved) glow(c, const Offset(0, -0.75), 1.15, 1.15, Color.fromRGBO(200, 150, 255, 0.5 + sin(time * 4) * 0.2));
+            solid(c, Path()..moveTo(-0.62, 0.06)..lineTo(-0.56, -0.95)..cubicTo(-0.5, -1.6, 0.5, -1.6, 0.56, -0.95)..lineTo(0.62, 0.06)..quadraticBezierTo(0, 0.16, -0.62, 0.06)..close(), const Color(0xFFAEB6CC), edge: 0.06);
+            c.drawCircle(const Offset(0, -0.8), 0.42, fill(const Color(0xFF6C7490)));
+            at(c, 0, -0.8, () => puzzleSign(c, solved ? const Color(0xFF55C94F) : const Color(0xFFB07BFF)), sx: 0.32 * (solved ? 1 : 1 + sin(time * 4) * 0.06));
+          }, sx: 1.05),
+    );
+
+/// What only a friend of the right element can clear away. [gone] from 0 to 1.
+void _obstacle(Canvas c, ZotElement need, double time, double gone) {
+  final k = 1 - gone;
+  switch (need) {
+    case ZotElement.fire: // thorns, burn away
+      for (var i = 0; i < 7; i++) {
+        final a = i * 0.95, o = Offset(sin(a) * 0.35, -0.55 + cos(a) * 0.3);
+        final p = Path()..moveTo(o.dx - 0.7 * k, o.dy + sin(a * 2) * 0.35)..quadraticBezierTo(o.dx, o.dy - 0.75 * k, o.dx + 0.7 * k, o.dy + cos(a * 2) * 0.35);
+        c.drawPath(p, line(const Color(0xFF2F4A2A), 0.16 * k));
+        c.drawPath(p, line(const Color(0xFF6B8F3E), 0.09 * k));
+        for (final m in p.computeMetrics()) {
+          for (var d = 0.15; d < m.length; d += 0.3) {
+            final t = m.getTangentForOffset(d)!;
+            c.drawPath(polygon([t.position + t.vector * 0.06, t.position - t.vector * 0.06, t.position + Offset(-t.vector.dy, t.vector.dx) * 0.2 * k]), fill(const Color(0xFFD8344A)));
+          }
+        }
+      }
+      if (gone > 0) flame(c, 0, 0, 1.6 * sin(gone * pi), time);
+    case ZotElement.water: // flames, are put out
+      for (final (x, h) in const [(-0.55, 0.9), (0.55, 0.9), (-0.2, 1.3), (0.25, 1.2)]) {
+        if (k > 0.05) flame(c, x, 0.05, h * k, time + x * 3);
+      }
+      if (gone > 0) {
+        for (var i = 0; i < 5; i++) {
+          c.drawPath(fluff(0.3, 0.2, 7, bump: 0.3).shift(Offset(sin(i * 2.0) * 0.6, -0.4 - gone * 1.2 - i * 0.1)), fill(Colors.white.withValues(alpha: 0.7 * k)));
+        }
+      }
+    case ZotElement.leaf: // heavy rocks, roots lift them away
+      for (final (x, y, r) in const [(-0.45, -0.25, 0.46), (0.45, -0.22, 0.44), (0.02, -0.75, 0.46)]) {
+        final far = Offset(x * (1 + gone * 1.6), y - sin(gone * pi) * 0.8);
+        if (k > 0.05) ball(c, far.dx, far.dy, r * k, r * 0.86 * k, const Color(0xFF8A8FA8), edge: 0.06);
+      }
+      leaf(c, -0.06, -0.1, 0.3 + gone * 1.3, -0.4, const Color(0xFF7FD657), wide: 0.5);
+      leaf(c, 0.06, -0.1, 0.3 + gone * 1.3, 0.4, const Color(0xFF7FD657), wide: 0.5);
+  }
+}
+
+/// A treasure behind an obstacle, or the way into a cave.
+ZotProp gateOf(double x, double y, ZotElement need, {required bool cave, required double gone, double time = 0}) => (
+      y: y,
+      draw: (c) => at(c, x, y, () {
+            glow(c, Offset.zero, 1.2, 0.34, const Color(0x88203818));
+            if (cave) {
+              solid(c, Path()..moveTo(-1.3, 0.1)..cubicTo(-1.4, -1.1, -0.8, -2.1, 0, -2.1)..cubicTo(0.9, -2.1, 1.4, -1.0, 1.3, 0.1)..close(), const Color(0xFF8D93B0), edge: 0.07);
+              for (final (dx, dy, r) in const [(-0.95, -0.5, 0.2), (0.9, -0.9, 0.24), (-0.5, -1.65, 0.2)]) {
+                c.drawOval(Rect.fromCenter(center: Offset(dx, dy), width: r * 2, height: r * 1.3), fill(const Color(0xFF737A9A)));
+              }
+              solid(c, Path()..moveTo(-0.72, 0.1)..cubicTo(-0.8, -1.7, 0.8, -1.7, 0.72, 0.1)..close(), const Color(0xFF1C2148), edge: 0.06);
+              glow(c, const Offset(0, -0.4), 0.7, 0.8, const Color(0x888CFFE0));
+              gemShard(c, -0.36, 0.04, 0.6, const Color(0xFFB07BFF));
+              gemShard(c, 0.4, 0.04, 0.46, const Color(0xFF5AC8FF));
+            } else {
+              at(c, 0, -0.42, () => chestSign(c, open: gone >= 1), sx: 0.5);
+            }
+            if (gone < 1) _obstacle(c, need, time, gone);
+            if (gone == 0) elementSign(c, need, Offset(0, (cave ? -2.4 : -1.75) + sin(time * 3) * 0.06), 0.3);
+          }),
     );

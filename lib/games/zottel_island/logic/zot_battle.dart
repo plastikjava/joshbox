@@ -59,6 +59,9 @@ class ZotBattle {
   /// Lost fights against this boss: he gets a little tired of it each time.
   final int mercy;
 
+  /// Treasures of the player that help here.
+  final Set<ZotTreasure> gear;
+
   late final int wildMax;
   late double wildHp;
   late final double wildAttack;
@@ -85,7 +88,7 @@ class ZotBattle {
   final Map<ZotMon, _Side> _sides = {};
   BattlePhase phase = BattlePhase.choose;
 
-  ZotBattle({required this.team, required this.wild, required this.wildLevel, this.boss, this.apples = 0, this.mercy = 0, Random? rng})
+  ZotBattle({required this.team, required this.wild, required this.wildLevel, this.boss, this.apples = 0, this.mercy = 0, this.gear = const {}, Random? rng})
       : rng = rng ?? Random(),
         active = max(0, team.indexWhere((m) => !m.tired)) {
     wildMax = (ZotGrowth.hp(wild, wildLevel) * (boss?.hp ?? 0.95)).round();
@@ -114,7 +117,7 @@ class ZotBattle {
     if (boss != null) return 0;
     if (dizzy) return fails > 0 ? 1 : 0.88;
     if (wildHealth <= 0.35 && fails >= 3) return 1;
-    return (0.08 + (1 - wildHealth) * 0.72 + fails * 0.08 + (nap > 0 ? 0.15 : 0)).clamp(0.0, 0.92);
+    return (0.08 + (1 - wildHealth) * 0.72 + fails * 0.08 + (nap > 0 ? 0.15 : 0) + (gear.contains(ZotTreasure.wand) ? 0.15 : 0)).clamp(0.0, 0.95);
   }
 
   bool can(ZotMove m) =>
@@ -164,6 +167,7 @@ class ZotBattle {
   BattleStep _step(StepKind kind, {bool mine = true, ZotMove move = ZotMove.paw, ZotTrick? trick, double effect = 1, bool big = false, bool caught = false}) =>
       BattleStep(kind, this.mine.health, wildHealth, status, mine: mine, move: move, trick: trick, effect: effect, big: big, caught: caught);
 
+  double get _power => mine.attack * (gear.contains(ZotTreasure.crown) ? 1.08 : 1);
   double _luck() => 0.9 + rng.nextDouble() * 0.2;
 
   /// Takes health from the wild one. Returns the steps if this decided something.
@@ -185,7 +189,7 @@ class ZotBattle {
     if (!can(move)) return const [];
     if (move == ZotMove.trick) return _trick();
     final k = move == ZotMove.paw ? 1.0 : (move == ZotMove.special ? max(1.0, effect) : effect);
-    var damage = mine.attack * switch (move) { ZotMove.paw => 1.0, ZotMove.element => 1.5, _ => 2.4 } * k * _luck();
+    var damage = _power * switch (move) { ZotMove.paw => 1.0, ZotMove.element => 1.5, _ => 2.4 } * k * _luck();
     if (move == ZotMove.paw) _me.energy = min(maxEnergy, energy + 1);
     if (move == ZotMove.element) _me.energy--;
     _me.charge = move == ZotMove.special ? 0 : min(1, charge + 0.25);
@@ -267,7 +271,7 @@ class ZotBattle {
     _napRest = max(0, _napRest - 1);
     if (_foe.burn > 0) {
       _foe.burn--;
-      final done = _hurtWild(mine.attack * _burnBy * effectOf(ZotElement.fire, wild.element), () => _step(StepKind.burn, mine: false));
+      final done = _hurtWild(_power * _burnBy * effectOf(ZotElement.fire, wild.element), () => _step(StepKind.burn, mine: false));
       if (done != null) return done;
       steps.add(_step(StepKind.burn, mine: false));
     }
@@ -376,6 +380,13 @@ BattleReward settle(ZotSave save, ZotBattle b) {
       if (b.boss case final boss?) save.add('lost:${boss.name}');
     default:
   }
+  final good = b.phase == BattlePhase.won || b.phase == BattlePhase.caught;
+  if (good && save.has(ZotTreasure.coin)) berries += 3;
+  if (good && save.has(ZotTreasure.stone)) {
+    for (final m in save.teamMons) {
+      m.health = min(1, m.health + 0.25);
+    }
+  }
   if (b.mine.charm == ZotCharm.clover) berries *= 2;
   save.berries += berries;
   return BattleReward(berries, gift, levels, learned);
@@ -387,5 +398,5 @@ int? feed(ZotSave save, ZotMon m) {
   save
     ..berries -= 1
     ..add('fed');
-  return m.learn(ZotGrowth.berryXp(m.level));
+  return m.learn((ZotGrowth.berryXp(m.level) * (save.has(ZotTreasure.spoon) ? 1.3 : 1)).round());
 }

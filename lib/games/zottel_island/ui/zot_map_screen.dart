@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/app_state.dart';
 import '../../../core/sound_service.dart';
 import '../models/zot_area.dart';
+import '../models/zot_secrets.dart';
 import '../rendering/zot_brush.dart';
 import '../rendering/zot_hand.dart';
 import '../rendering/zot_symbols.dart';
@@ -93,6 +94,15 @@ class ZotMapScreenState extends ZotState<ZotMapScreen> {
       final box = Rect.fromCenter(center: o + Offset(-r.width * 0.06, r.width * 0.72), width: t.width + 40 * s, height: t.height + 10 * s);
       c.drawRRect(RRect.fromRectAndRadius(box, Radius.circular(box.height / 2)), fill(const Color(0xCC2B2348)));
       t.paint(c, box.center - Offset(t.width / 2, t.height / 2));
+      if (!open) continue;
+      // Hidden things: found and all
+      final (have, all) = ZotSecret.progress(app.zottel, i);
+      final n = numberText('$have/$all', max(13, 30 * s), have == all ? const Color(0xFF2F7A2A) : kInk);
+      final tag = Rect.fromCenter(center: o + Offset(-r.width * 0.5, -r.width * 0.36), width: n.width + 74 * s, height: 50 * s);
+      c.drawRRect(RRect.fromRectAndRadius(tag, Radius.circular(25 * s)), fill(have == all ? const Color(0xFFC9F5B0) : const Color(0xFFFFF6D8)));
+      c.drawRRect(RRect.fromRectAndRadius(tag, Radius.circular(25 * s)), line(const Color(0xFFB98B52), 4 * s));
+      z.sign(c, 'secrets', Offset(tag.left + 30 * s, tag.center.dy), 20 * s, chestSign);
+      n.paint(c, Offset(tag.left + 58 * s, tag.center.dy - n.height / 2));
     }
     // A new area nobody has seen yet
     for (final a in ZotArea.all) {

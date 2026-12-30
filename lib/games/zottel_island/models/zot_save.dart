@@ -16,7 +16,7 @@ class ZotMon {
   double get attack => ZotGrowth.attack(kind, level, stars) * (charm == ZotCharm.claw ? 1.15 : 1);
   bool get knowsTrick => level >= ZotTrick.level;
   bool get tired => health <= 0;
-  bool get canGrow => !kind.grown && level >= ZotGrowth.evolveLevel;
+  bool get canGrow => kind.stage < 2 && level >= ZotGrowth.evolveLevels[kind.stage];
   double get progress => level >= ZotGrowth.maxLevel ? 1 : xp / ZotGrowth.xpFor(level);
 
   /// Returns how many levels were gained.
@@ -33,7 +33,7 @@ class ZotMon {
 
   bool grow() {
     if (!canGrow) return false;
-    kind = kind.big;
+    kind = kind.next;
     health = 1;
     return true;
   }
@@ -53,12 +53,17 @@ class ZotSave {
   final Set<String> known = {};
   final Set<String> fresh = {}; // of these not looked at yet
   final Set<ZotCharm> charms = {};
+  final Set<ZotTreasure> treasures = {};
+  final Set<String> found = {}; // ids of the secrets that are done
   final Map<String, int> counts = {}; // for the tasks
   final Set<String> rewarded = {}; // tasks whose present was taken
   final Set<String> hints = {}; // hints that worked and need no hand any more
   Map<String, dynamic> _unknownMons = {};
 
   static const int teamSize = 3;
+
+  bool has(ZotTreasure t) => treasures.contains(t);
+  int get maxApples => has(ZotTreasure.bag) ? ZotGrowth.bagApples : ZotGrowth.maxApples;
 
   int winsOver(ZotBoss b) => bossWins[b] ?? 0;
   int count(String what) => counts[what] ?? 0;
@@ -104,7 +109,7 @@ class ZotSave {
   List<ZotMon> get teamMons => [for (final k in team) mons[k]!];
   bool get anyTired => mons.values.any((m) => m.health < 1);
   bool get anyCanGrow => mons.values.any((m) => m.canGrow);
-  int get stars => mons.length + mons.values.where((m) => m.kind.grown).length + ZotBoss.values.fold(0, (a, b) => a + winsOver(b).clamp(0, 3));
+  int get stars => mons.values.fold(0, (a, m) => a + 1 + m.kind.stage) + ZotBoss.values.fold(0, (a, b) => a + winsOver(b).clamp(0, 3));
   static int get maxStars => ZotKind.values.length + ZotBoss.values.length * 3;
 
   void heal() {
@@ -155,6 +160,8 @@ class ZotSave {
     known.clear();
     fresh.clear();
     charms.clear();
+    treasures.clear();
+    found.clear();
     counts.clear();
     rewarded.clear();
     berries = apples = area = 0;
@@ -173,6 +180,8 @@ class ZotSave {
         'known': known.toList(),
         'fresh': fresh.toList(),
         'charms': [for (final c in charms) c.name],
+        'treasures': [for (final t in treasures) t.name],
+        'found': found.toList(),
         'counts': counts,
         'rewarded': rewarded.toList(),
         'hints': hints.toList(),
@@ -208,7 +217,8 @@ class ZotSave {
     }
     if (team.isEmpty) team.addAll(mons.keys.take(teamSize));
     berries = number(json['berries'], 0, 9999);
-    apples = number(json['apples'], 0, ZotGrowth.maxApples);
+    if (json['treasures'] case final List<dynamic> l) treasures.addAll(l.map(ZotTreasure.fromId).whereType<ZotTreasure>());
+    apples = number(json['apples'], 0, maxApples);
     for (final b in ZotBoss.values) {
       final n = number(json[b.name], 0, 999);
       if (n > 0) bossWins[b] = n;
@@ -225,6 +235,7 @@ class ZotSave {
     strings(json['known'], known);
     strings(json['fresh'], fresh);
     strings(json['rewarded'], rewarded);
+    strings(json['found'], found);
     if (json['charms'] case final List<dynamic> l) charms.addAll(l.map(ZotCharm.fromId).whereType<ZotCharm>());
     if (json['counts'] case final Map<String, dynamic> m) {
       for (final e in m.entries) {
@@ -236,8 +247,9 @@ class ZotSave {
       final c = list is Map<String, dynamic> ? ZotCharm.fromId((list[key.id] as Map<String, dynamic>)['charm']) : null;
       if (c != null && charms.contains(c) && worn.add(c)) m.charm = c;
       // Saves from before the book
-      known.add('zot:${m.kind.id}');
-      if (m.kind.grown) known.add('zot:${m.kind.small.id}');
+      for (final k in m.kind.family.take(m.kind.stage + 1)) {
+        known.add('zot:${k.id}');
+      }
     }
     if (json['hints'] case final List<dynamic> h) hints.addAll(h.whereType<String>());
   }

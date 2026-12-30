@@ -6,7 +6,7 @@ import '../logic/zot_battle.dart';
 import '../logic/zot_world.dart';
 import '../models/zot_area.dart';
 import '../models/zot_save.dart';
-import '../logic/zot_growth.dart';
+import '../models/zot_secrets.dart';
 import '../models/zot_species.dart';
 import '../rendering/zot_battle_art.dart';
 import '../rendering/zot_brush.dart';
@@ -18,7 +18,10 @@ import 'zot_battle_screen.dart';
 import 'zot_book_screen.dart';
 import 'zot_care_screen.dart';
 import 'zot_help_screen.dart';
+import 'zot_item_card.dart';
 import 'zot_map_screen.dart';
+import 'zot_puzzle_screen.dart';
+import 'zot_team_screen.dart';
 import 'zot_ui.dart';
 
 /// The island: walk around, meet figures, visit the campfire.
@@ -48,17 +51,126 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
     _enter(_save.area);
   }
 
-  void _enter(int i, {bool fromRight = false}) {
-    final a = ZotArea.all[i];
+  void _enter(int i, {bool fromRight = false, bool cave = false, Point<double>? start}) {
+    final a = (cave ? ZotArea.caves : ZotArea.all)[i];
+    _later.clear();
     _save.area = i;
-    world = ZotWorld(a, bossWins: _save.winsOver(a.guard), opened: _save.charms, fromRight: fromRight);
+    world = ZotWorld(a, bossWins: _save.winsOver(a.guard), opened: _save.charms, found: _save.found, fromRight: fromRight, start: start);
     art = ZotWorldArt(world, _save);
     _ground?.dispose();
     _ground = null;
     _camera = null;
     _idle = 0;
     _cameAt = clock.value;
-    if (_save.started) _save.discover('area:${a.theme.name}');
+    if (_save.started) _save.discover('area:${a.id}');
+  }
+
+  // --- Secrets ---------------------------------------------------------------
+
+  /// What happens a moment later, when the short show on the map is over.
+  final List<(double, VoidCallback)> _later = [];
+  void _soon(double seconds, VoidCallback what) => _later.add((clock.value + seconds, what));
+
+  void enterCave(int i) {
+    setState(() => _enter(i, cave: true, start: Point(1.8, ZotArea.caves[i].path.first.$2 + 0.2)));
+    app.saveZottel();
+    sound.playSpecial();
+  }
+
+  /// Back to daylight, right in front of the cave.
+  void _outside() {
+    final i = world.area.index, o = ZotSecret.of(ZotArea.all[i]).firstWhere((o) => o.kind == SecretKind.cave);
+    setState(() => _enter(i, start: Point(o.x, o.y + 0.9)));
+    app.saveZottel();
+    sound.playSpecial();
+  }
+
+  void _secret(ZotSecret o) {
+    final place = Offset(o.x, o.y);
+    _save.discover(switch (o.kind) { SecretKind.dig => 'thing:dig', SecretKind.puzzle => 'thing:puzzle', _ => 'thing:gate' });
+    switch (o.kind) {
+      case SecretKind.dig:
+        sound.playPop(5);
+        _present(o);
+      case SecretKind.puzzle:
+        _puzzle(o);
+      case SecretKind.gate || SecretKind.cave:
+        if (_save.found.contains(o.id)) {
+          if (o.kind == SecretKind.cave) enterCave(world.area.index);
+          return;
+        }
+        // Any friend with the right element helps, those on the team first
+        final friend = [..._save.teamMons, ..._save.mons.values].where((m) => m.kind.element == o.need).firstOrNull;
+        if (friend == null) {
+          art.fx.add(WorldFx(place, clock.value, need: o.need));
+          sound.playInvalid();
+          return;
+        }
+        _save.found.add(o.id);
+        art.opening[o.id] = clock.value;
+        art.fx.add(WorldFx(place, clock.value, helper: friend.kind));
+        voice(friend.kind);
+        sound.playSpecial();
+        if (o.kind == SecretKind.gate) {
+          _present(o, wait: 1.7);
+        } else {
+          _soon(1.9, () {
+            if (!world.walking) enterCave(world.area.index);
+          });
+        }
+    }
+    app.saveZottel();
+  }
+
+  /// The present is safe at once, the show may take a moment.
+  void _present(ZotSecret o, {double wait = 0.4}) {
+    _save
+      ..berries += o.berries
+      ..apples = min(_save.maxApples, _save.apples + o.apples);
+    if (o.gift case final gift?) {
+      _save.treasures.add(gift);
+      _save.discover('treasure:${gift.name}');
+      _soon(wait, () => _showItem(gift));
+    }
+    _soon(wait, () {
+      final at_ = Offset(o.x, o.y);
+      if (o.berries > 0) art.fx.add(WorldFx(at_, clock.value, berries: min(7, o.berries)));
+      if (o.apples > 0) art.fx.add(WorldFx(at_, clock.value, apple: true));
+      sound.playWin();
+    });
+    app.saveZottel();
+  }
+
+  Future<void> _showItem(Object item, {ZotKind? wearer}) async {
+    if (_leaving) return;
+    _leaving = true;
+    await Navigator.of(context).push(ZotItemCard.route(ZotItemCard(appState: app, sound: sound, item: item, found: true, wearer: wearer)));
+    if (!mounted) return;
+    _leaving = false;
+    setState(() => _idle = 0);
+  }
+
+  Future<void> _puzzle(ZotSecret o) async {
+    if (_leaving) return;
+    _leaving = true;
+    sound.playSpecial();
+    final first = !_save.found.contains(o.id);
+    final solved = await Navigator.of(context).push(zotRoute<bool>(ZotPuzzleScreen(appState: app, sound: sound, puzzle: o.puzzle!, level: first ? o.level : min(3, o.level + 1), theme: world.area.theme)));
+    if (!mounted) return;
+    _leaving = false;
+    _idle = 0;
+    if (solved ?? false) {
+      _save.add('puzzle');
+      if (first) {
+        _save.found.add(o.id);
+        _present(o);
+      } else {
+        _save.berries += 3;
+        art.fx.add(WorldFx(Offset(o.x, o.y), clock.value, berries: 3));
+        app.saveZottel();
+      }
+    }
+    setState(() {});
   }
 
   void _travel(int i, {bool fromRight = false}) {
@@ -118,7 +230,16 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
     }
     if (!_save.started || _leaving) return;
     _idle = world.walking ? 0 : _idle + dt;
-    world.wantsApples = _save.apples < ZotGrowth.maxApples;
+    world
+      ..wantsApples = _save.apples < _save.maxApples
+      ..pace = _save.has(ZotTreasure.boots) ? 1.4 : 1
+      ..bushBerries = _save.has(ZotTreasure.basket) ? 5 : 3;
+    final due = [for (final l in _later) if (l.$1 <= clock.value) l];
+    _later.removeWhere(due.contains);
+    for (final (_, what) in due) {
+      what();
+    }
+    if (_leaving) return;
     final events = world.update(dt);
     final aim = Offset(world.hero.x + (world.walking ? (world.left ? -1 : 1) : 0), world.hero.y - 0.7);
     _camera = Offset.lerp(_camera ?? aim, aim, min(1, dt * 3.5));
@@ -154,14 +275,23 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
           // The first one without a charm wears it right away
           final free = _save.teamMons.where((m) => m.charm == null).firstOrNull;
           if (free != null) _save.wear(charm, free);
-          art.fx.add(WorldFx(Offset(e.at!.x, e.at!.y), clock.value, charm: charm));
+          _soon(0.5, () => _showItem(charm, wearer: free?.kind));
           sound.playWin();
+          app.saveZottel();
+        case WorldEventKind.secret:
+          _secret(e.secret!);
+          return;
+        case WorldEventKind.glitter:
+          _save.berries += e.berries;
+          _save.discover('thing:glitter');
+          art.fx.add(WorldFx(Offset(e.at!.x, e.at!.y), clock.value, berries: e.berries));
+          sound.playPowerUp();
           app.saveZottel();
         case WorldEventKind.next:
           _travel(world.area.index + 1);
           return;
         case WorldEventKind.back:
-          _travel(world.area.index - 1, fromRight: true);
+          world.area.cave ? _outside() : _travel(world.area.index - 1, fromRight: true);
           return;
         case WorldEventKind.camp:
           _save.discover('thing:camp');
@@ -196,7 +326,7 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
       return;
     }
     // The way is free, but nobody went on yet
-    if (world.bossWins > 0 && !world.area.last && !_save.known.contains('area:${ZotArea.all[world.area.index + 1].theme.name}')) {
+    if (world.bossWins > 0 && !world.area.last && !world.area.cave && !_save.known.contains('area:${ZotArea.all[world.area.index + 1].theme.name}')) {
       _show(Point(world.area.width - 0.6, world.area.path.last.$2 + 0.2));
       return;
     }
@@ -226,7 +356,7 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
     }
     _leaving = true;
     sound.playSpecial();
-    final battle = ZotBattle(team: _save.teamMons, wild: kind, wildLevel: level, boss: boss, apples: _save.apples, mercy: boss == null ? 0 : _save.count('lost:${boss.name}'));
+    final battle = ZotBattle(team: _save.teamMons, wild: kind, wildLevel: level, boss: boss, apples: _save.apples, mercy: boss == null ? 0 : _save.count('lost:${boss.name}'), gear: _save.treasures);
     final phase = await Navigator.of(context).push(zotRoute<BattlePhase>(ZotBattleScreen(appState: app, sound: sound, battle: battle, theme: world.area.theme)));
     if (!mounted) return;
     _leaving = false;
@@ -256,7 +386,7 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
     final to = await Navigator.of(context).push(zotRoute<int>(ZotMapScreen(appState: app, sound: sound)));
     if (!mounted) return;
     _leaving = false;
-    if (to != null && to != world.area.index) _travel(to);
+    if (to != null && (world.area.cave || to != world.area.index)) _travel(to);
     setState(() => _idle = 0);
   }
 
@@ -288,7 +418,7 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
   Offset _starter(int i, Size size) => Offset(size.width / 2 + (i - 1) * min(400 * size.height / 800, size.width * 0.3), size.height * 0.72);
 
   void _paint(Canvas c, Size size) {
-    final k = size.height / viewHeight, z = spritesFor(k, world.area.theme), px = k * MediaQuery.devicePixelRatioOf(context);
+    final k = size.height / viewHeight, z = spritesFor(k, world.area.id), px = k * MediaQuery.devicePixelRatioOf(context);
     if (_ground == null || (px - _groundScale).abs() > 1) {
       _groundScale = px;
       _ground?.dispose();
@@ -304,12 +434,12 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
     if (!_save.started) return _paintStart(c, size);
     final since = clock.value - _cameAt;
     if (since < 0.6) c.drawRect(Offset.zero & size, fill(Colors.white.withValues(alpha: 1 - since / 0.6)));
-    if (since < 3 && _save.area > 0 || (since < 3 && _save.known.contains('area:beach'))) {
+    if (since < 3 && (_save.area > 0 || world.area.cave) || (since < 3 && _save.known.contains('area:beach'))) {
       // Name of the area with its picture
       final s = size.height / 800, a = min(1.0, min(since * 3, (3 - since) * 2)), t = numberText(world.area.label, 46 * s, Colors.white);
       final box = Rect.fromCenter(center: Offset(size.width / 2, (70 - (1 - a) * 160) * s), width: t.width + 170 * s, height: 92 * s);
       c.drawRRect(RRect.fromRectAndRadius(box, Radius.circular(46 * s)), fill(const Color(0xDD2B2348)));
-      at(c, box.left + 52 * s, box.center.dy, () => areaSign(c, world.area.theme), sx: 38 * s);
+      at(c, box.left + 52 * s, box.center.dy, () => areaSign(c, world.area.theme, world.area.index), sx: 38 * s);
       t.paint(c, Offset(box.left + 116 * s, box.center.dy - t.height / 2));
     }
   }
@@ -357,11 +487,13 @@ class ZotWorldScreenState extends ZotState<ZotWorldScreen> {
           })),
           Positioned(right: 22 * s, top: 20 * s, child: ZotButton(key: const ValueKey('help'), size: b * 0.8, color: const Color(0xFF5B8DEF), label: 'Hilfe', sign: helpSign, onTap: () => _open(ZotHelpScreen(appState: app, sound: sound)))),
           if (_save.started) ...[
-            if ([1, 2].any((i) => zotAreaOpen(app, i)))
+            if (_save.found.length > 1 || [1, 2].any((i) => zotAreaOpen(app, i)))
               Positioned(left: 44 * s + b, bottom: 22 * s, child: ZotButton(key: const ValueKey('map'), size: b, color: const Color(0xFF45BFC9), label: 'Karte', sign: mapSign, onTap: _map)),
             Positioned(
               right: 22 * s, bottom: 22 * s,
               child: Row(children: [
+                ZotButton(key: const ValueKey('team'), size: b, color: const Color(0xFF8FD46A), label: 'Alle Zottel', sign: teamSign, onTap: () => _open(ZotTeamScreen(appState: app, sound: sound))),
+                SizedBox(width: 20 * s),
                 ZotButton(
                   key: const ValueKey('care'), size: b, color: const Color(0xFFE88AC4), label: 'Füttern und Team', count: _save.berries, glowing: _save.anyCanGrow,
                   sign: (c) => berry(c, const Offset(0, 0.08), 0.62), onTap: () => _open(ZotCareScreen(appState: app, sound: sound)),

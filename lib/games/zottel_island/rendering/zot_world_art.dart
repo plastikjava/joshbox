@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../logic/zot_world.dart';
 import '../models/zot_area.dart';
 import '../models/zot_save.dart';
+import '../models/zot_secrets.dart';
 import '../models/zot_species.dart';
 import 'zot_brush.dart';
 import 'zot_ground.dart';
@@ -25,6 +26,7 @@ class ZotGroundTiles {
       Offset(a.pond.x, a.pond.y),
       pondScale: a.pond.s,
       theme: a.theme,
+      tone: a.index,
     ).paint(Canvas(recorder));
     final all = recorder.endRecording();
     for (var x = 0.0; x < a.width; x += _wide) {
@@ -62,8 +64,9 @@ class WorldFx {
   final double start;
   final int berries;
   final bool hearts, apple;
-  final ZotCharm? charm;
-  const WorldFx(this.at, this.start, {this.berries = 0, this.hearts = false, this.apple = false, this.charm});
+  final ZotElement? need; // a friend of this element is missing
+  final ZotKind? helper; // this friend clears the way
+  const WorldFx(this.at, this.start, {this.berries = 0, this.hearts = false, this.apple = false, this.need, this.helper});
 }
 
 const crystalColors = {ZotBoss.stump: Color(0xFF7BE05A), ZotBoss.kraken: Color(0xFF55C8FF), ZotBoss.volcano: Color(0xFFFF8A3A)};
@@ -76,6 +79,9 @@ class ZotWorldArt {
   /// Where the hand shows a tap, if it has to help.
   Offset? hand;
   double barrierHit = -9;
+
+  /// When a gate was opened, by the id of the secret.
+  final Map<String, double> opening = {};
   ZotWorldArt(this.world, this.save);
 
   /// Wild figures that are much too strong wear a storm cloud.
@@ -105,7 +111,7 @@ class ZotWorldArt {
 
     final things = <ZotProp>[];
     for (final (i, t) in a.trees.indexed) {
-      if (seen(t.x, t.y)) things.add(keep(treeOf(a.theme, t.x, t.y, t.s, seed: i, full: world.treeIn[i] == 0), t.x, 1.6 * t.s, ('tree', i, world.treeIn[i] == 0)));
+      if (seen(t.x, t.y)) things.add(keep(treeOf(a.theme, t.x, t.y, t.s, seed: i, full: world.treeIn[i] == 0, tone: a.index), t.x, 1.6 * t.s, ('tree', i, world.treeIn[i] == 0)));
     }
     for (final (i, t) in a.bushes.indexed) {
       final full = world.bushIn[i] == 0;
@@ -132,14 +138,31 @@ class ZotWorldArt {
     for (final (x, y, charm) in a.chests) {
       if (seen(x, y)) things.add(chest(x, y, open: world.opened.contains(charm), time: time));
     }
+    for (final o in world.secrets) {
+      if (!seen(o.x, o.y)) continue;
+      final done = world.found.contains(o.id);
+      things.add(switch (o.kind) {
+        SecretKind.dig => digSpot(o.x, o.y, found: done, time: time),
+        SecretKind.puzzle => puzzleStone(o.x, o.y, solved: done, time: time),
+        _ => gateOf(o.x, o.y, o.need!, cave: o.kind == SecretKind.cave, gone: done ? ((time - (opening[o.id] ?? -9) - 0.5) / 1.1).clamp(0, 1) : 0, time: time),
+      });
+    }
+    if (world.glitter case final g? when seen(g.x, g.y)) {
+      for (var i = 0; i < 6; i++) {
+        final k = max(0.0, sin(time * 3.4 + i * 1.05));
+        if (k > 0.05) c.drawPath(starPath(Offset(g.x + sin(i * 2.4) * 0.5, g.y - 0.3 + cos(i * 1.8) * 0.32), 0.26 * k, points: 4, inner: 0.3), fill(i.isEven ? Colors.white : const Color(0xFFFFE25E)));
+      }
+    }
     if (seen(a.flower.x, a.flower.y)) things.add(healFlower(a.flower.x, a.flower.y, open: world.flowerIn == 0, time: time));
     final endY = a.path.last.$2;
-    if (a.last) {
+    if (a.cave) {
+      // The way out is where he came in
+    } else if (a.last) {
       if (seen(a.width - 2.2, endY)) things.add(barrier(a.width - 1.7, endY + 0.6, 1.05, shake: ((time - barrierHit) / 0.8).clamp(0, 1)));
     } else if (seen(a.width - 1.4, endY)) {
-      things.add(waySign(a.width - 1.6, endY - 0.85, ZotTheme.values[a.index + 1]));
+      things.add(waySign(a.width - 1.6, endY - 0.85, ZotArea.all[a.index + 1]));
     }
-    if (a.index > 0 && seen(1.2, a.path.first.$2)) things.add(waySign(1.5, a.path.first.$2 - 0.9, ZotTheme.values[a.index - 1], left: true));
+    if ((a.cave || a.index > 0) && seen(1.2, a.path.first.$2)) things.add(waySign(1.5, a.path.first.$2 - 0.9, ZotArea.all[a.cave ? a.index : a.index - 1], left: true));
 
     for (final w in world.wilds) {
       if (!seen(w.pos.x, w.pos.y)) continue;
@@ -164,7 +187,7 @@ class ZotWorldArt {
     final lead = save.lead;
     if (lead != null) {
       final afraid = world.wilds.any((w) => tooStrong(w.level) && w.pos.distanceTo(world.hero) < 3.6);
-      things.add((y: buddy.dy, draw: (c) => z.zot(c, lead.kind, buddy, lead.kind.grown ? 0.68 : 0.58, time: time * (world.walking ? 2 : 1), faceLeft: world.buddyLeft, mood: lead.tired ? ZotMood.tired : (afraid ? ZotMood.scared : ZotMood.normal))));
+      things.add((y: buddy.dy, draw: (c) => z.zot(c, lead.kind, buddy, const [0.58, 0.68, 0.74][lead.kind.stage], time: time * (world.walking ? 2 : 1), faceLeft: world.buddyLeft, mood: lead.tired ? ZotMood.tired : (afraid ? ZotMood.scared : ZotMood.normal))));
     }
     things.add((y: hero.dy, draw: (c) => z.hero(c, hero, 0.82, time: time, walk: world.walking ? time * 2.1 : null, faceLeft: world.left)));
     things.sort((p, q) => p.y.compareTo(q.y));
@@ -180,10 +203,16 @@ class ZotWorldArt {
           final k = (t * 1.5 - i * 0.07).clamp(0.0, 1.0);
           if (k > 0 && k < 1) _heart(c, f.at + Offset((i - 3) * 0.42 + sin(k * 8 + i) * 0.12, -0.6 - k * 2.2), 0.2 * sin(k * pi));
         }
-      } else if (f.charm case final charm?) {
-        final k = Curves.easeOutBack.transform((t * 3).clamp(0, 1)), o = f.at - Offset(0, 1.0 + k * 0.9);
-        glow(c, o, 1.5 * k, 1.5 * k, const Color(0xDDFFF3A0));
-        at(c, o.dx, o.dy, () => charmSign(c, charm), sx: max(0.01, 0.75 * k));
+      } else if (f.need case final need?) {
+        // He thinks of the element that would help
+        final k = Curves.easeOutBack.transform((t * 5).clamp(0, 1)), o = hero - const Offset(-0.7, 2.7);
+        for (final (dx, dy, r) in const [(-0.55, 0.95, 0.1), (-0.4, 0.72, 0.15)]) {
+          c.drawCircle(o + Offset(dx, dy), r * k, fill(Colors.white));
+        }
+        solid(c, fluff(0.85 * k, 0.66 * k, 9, bump: 0.16).shift(o), Colors.white, edge: 0.05);
+        elementSign(c, need, o, 0.42 * k * (1 + sin(time * 9) * 0.06));
+      } else if (f.helper case final friend?) {
+        z.zot(c, friend, f.at + const Offset(-1.5, 0.35), 0.62, time: time, attack: (t * 1.6).clamp(0, 1), mood: ZotMood.joy);
       } else if (f.apple) {
         final to = view.topLeft + const Offset(0.9, 4.6), k = Curves.easeInOut.transform((t * 2).clamp(0, 1)), o = Offset.lerp(f.at, to, k)! - Offset(0, sin(k * pi) * 1.2);
         if (k < 1) at(c, o.dx, o.dy, () => appleSign(c), sx: 0.3);
@@ -192,6 +221,16 @@ class ZotWorldArt {
         for (var i = 0; i < f.berries && k < 1; i++) {
           final o = Offset.lerp(f.at, to, k)! + Offset((i - (f.berries - 1) / 2) * 0.35, -sin(k * pi) * 1.6);
           berry(c, o, 0.2);
+        }
+      }
+    }
+    if (save.has(ZotTreasure.lens) && fx.isEmpty) {
+      if (world.nextSecret case final p?) {
+        final d = Offset(p.x - hero.dx, p.y - hero.dy), far = d.distance;
+        if (far > 1.6) {
+          final o = hero - const Offset(0, 0.7) + d / far * (1.5 + sin(time * 4) * 0.08);
+          glow(c, o, 0.6, 0.6, const Color(0xBBFFF3A0));
+          at(c, o.dx, o.dy, () => solid(c, polygon(const [Offset(-0.7, -0.6), Offset(0.9, 0), Offset(-0.7, 0.6), Offset(-0.35, 0)]), const Color(0xFFFFCB24), edge: 0.14), sx: 0.32, turn: d.direction);
         }
       }
     }

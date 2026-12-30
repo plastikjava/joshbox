@@ -50,20 +50,30 @@ void main() {
   final pictures = <String, (Size, double, void Function(Canvas))>{
     'neu': (const Size(1800, 1720), 1, (c) {
       _sheet(c, const Size(1800, 1720));
-      for (final k in ZotKind.values.skip(12)) {
+      for (final k in ZotKind.values.skip(12).take(18)) {
         final i = k.index - 12, n = i ~/ 2;
         drawZot(c, k, Offset(180.0 + n % 5 * 360, (k.grown ? 800 : 370) + (n ~/ 5) * 860), k.grown ? 128 : 112);
       }
     }),
+    'letzte': (const Size(2000, 1290), 1, (c) {
+      _sheet(c, const Size(2000, 1290));
+      for (final k in ZotKind.values.skip(30)) {
+        final n = k.index - 30;
+        drawZot(c, k, Offset(190.0 + n % 5 * 400, 395 + n ~/ 5 * 430), 125);
+      }
+      for (final (i, k) in ZotKind.values.skip(30).indexed) {
+        drawZotFace(c, k, Offset(40.0 + i * 70, 30), 28);
+      }
+    }),
     'figuren': (const Size(2040, 860), 1, (c) {
       _sheet(c, const Size(2040, 860));
-      for (final k in ZotKind.values) {
+      for (final k in ZotKind.values.take(12)) {
         drawZot(c, k, Offset(170.0 + k.index ~/ 2 * 340, k.grown ? 800 : 350), k.grown ? 128 : 112);
       }
     }),
     'posen': (const Size(1800, 1000), 1, (c) {
       _sheet(c, const Size(1800, 1000));
-      for (final k in ZotKind.values) {
+      for (final k in ZotKind.values.take(12)) {
         for (final (i, (attack, mood)) in const [(0.5, ZotMood.normal), (0.0, ZotMood.hurt), (0.0, ZotMood.scared), (0.0, ZotMood.tired), (0.0, ZotMood.joy)].indexed) {
           drawZot(c, k, Offset(75.0 + k.index * 150, 180.0 + i * 196), 50, attack: attack, mood: mood);
         }

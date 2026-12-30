@@ -45,11 +45,34 @@ enum ZotCharm {
   }
 }
 
+/// Things that help forever, hidden all over the island.
+enum ZotTreasure {
+  boots('Windstiefel', 'Du läufst viel schneller.'),
+  basket('Beerenkorb', 'Aus jedem Busch holst du fünf Beeren statt drei.'),
+  bag('Apfelsack', 'Du kannst 15 Äpfel tragen statt neun.'),
+  wand('Silberring', 'Seifenblasen fangen viel besser.'),
+  lens('Zauberlupe', 'Ein goldener Pfeil zeigt dir das nächste Versteck.'),
+  spoon('Goldlöffel', 'Jede Beere macht noch mehr stark.'),
+  stone('Herzstein', 'Nach jedem Sieg wird dein Team ein bisschen fitter.'),
+  coin('Glücksmünze', 'Nach jedem Sieg gibt es drei Beeren mehr.'),
+  crown('Mutkrone', 'Dein ganzes Team greift stärker an.');
+
+  final String label, text;
+  const ZotTreasure(this.label, this.text);
+
+  static ZotTreasure? fromId(Object? id) {
+    for (final t in values) {
+      if (t.name == id) return t;
+    }
+    return null;
+  }
+}
+
 /// The big ones at the end of an area. [body] lends element and strength.
 enum ZotBoss {
   stump('Brummstumpf', ZotKind.moosbart, 10, 3.2, 1.05, 'Er gähnt, bevor er kräftig zuschlägt. Dann hilft ein Schild oder Tauschen. Feuer mag er gar nicht.'),
   kraken('Brüllarm', ZotKind.burgkrabbe, 20, 3.4, 1.35, 'Er hält eine Muschel vor sich. Zerbrich sie mit der Pfote und greif erst danach stark an. Blatt mag er gar nicht.'),
-  volcano('Grollberg', ZotKind.glutbrocken, 27, 3.1, 1.15, 'Er wird immer röter, dann kracht es. Starke Wasser-Treffer kühlen ihn ab.');
+  volcano('Grollberg', ZotKind.glutbrocken, 27, 3.15, 1.2, 'Er wird immer röter, dann kracht es. Starke Wasser-Treffer kühlen ihn ab.');
 
   final String label, text;
   final ZotKind body;
@@ -61,8 +84,8 @@ enum ZotBoss {
   int level(int wins) => base + wins.clamp(0, 4) * 4;
 }
 
-/// One figure. Every small one has a grown one right behind it. The [id] goes
-/// into the save, so it never changes.
+/// One figure. Every small one has a grown one right behind it, and all third
+/// steps come at the end. The [id] goes into the save, so it never changes.
 enum ZotKind {
   loewi('loewi', 'Löwi', ZotElement.leaf, ZotTrick.boost),
   pusteloew('pusteloew', 'Pustelöw', ZotElement.leaf, ZotTrick.boost),
@@ -93,7 +116,24 @@ enum ZotKind {
   radi('radi', 'Radi', ZotElement.leaf, ZotTrick.heal),
   radieska('radieska', 'Radieska', ZotElement.leaf, ZotTrick.heal),
   qualli('qualli', 'Qualli', ZotElement.water, ZotTrick.nap),
-  quallala('quallala', 'Quallala', ZotElement.water, ZotTrick.nap);
+  quallala('quallala', 'Quallala', ZotElement.water, ZotTrick.nap),
+
+  // The third step of each, in the same order
+  sturmloewe('sturmloewe', 'Sturmlöwe', ZotElement.leaf, ZotTrick.boost),
+  erbsenkoenig('erbsenkoenig', 'Erbsenkönig', ZotElement.leaf, ZotTrick.nap),
+  waldfuerst('waldfuerst', 'Waldfürst', ZotElement.leaf, ZotTrick.heal),
+  sonnenfalter('sonnenfalter', 'Sonnenfalter', ZotElement.fire, ZotTrick.burn),
+  wolkenkoenig('wolkenkoenig', 'Wolkenkönig', ZotElement.water, ZotTrick.heal),
+  vulkanbaer('vulkanbaer', 'Vulkanbär', ZotElement.fire, ZotTrick.boost),
+  himmelswal('himmelswal', 'Himmelswal', ZotElement.water, ZotTrick.shield),
+  schlosskrabbe('schlosskrabbe', 'Schlosskrabbe', ZotElement.water, ZotTrick.shield),
+  admiral('admiral', 'Admiral Quietsch', ZotElement.water, ZotTrick.boost),
+  goldhorn('goldhorn', 'Goldnashorn', ZotElement.leaf, ZotTrick.nap),
+  popcornado('popcornado', 'Popcornado', ZotElement.fire, ZotTrick.burn),
+  glutgigant('glutgigant', 'Glutgigant', ZotElement.fire, ZotTrick.shield),
+  feuerkaiserin('feuerkaiserin', 'Feuerkaiserin', ZotElement.fire, ZotTrick.burn),
+  primaradi('primaradi', 'Primaradi', ZotElement.leaf, ZotTrick.heal),
+  quallissima('quallissima', 'Quallissima', ZotElement.water, ZotTrick.nap);
 
   final String id;
   final String label;
@@ -101,9 +141,16 @@ enum ZotKind {
   final ZotTrick trick;
   const ZotKind(this.id, this.label, this.element, this.trick);
 
-  bool get grown => index.isOdd;
-  ZotKind get small => values[index & ~1];
-  ZotKind get big => values[index | 1];
+  static const int _pairs = 30;
+
+  /// 0 = small, 1 = grown, 2 = the last step.
+  int get stage => index < _pairs ? index & 1 : 2;
+  bool get grown => stage > 0;
+  ZotKind get small => values[index < _pairs ? index & ~1 : (index - _pairs) * 2];
+
+  /// What it grows into, itself at the end.
+  ZotKind get next => switch (stage) { 0 => values[index + 1], 1 => values[_pairs + index ~/ 2], _ => this };
+  List<ZotKind> get family => [small, small.next, small.next.next];
 
   static final List<ZotKind> smallOnes = [for (final k in values) if (!k.grown) k];
 

@@ -11,6 +11,7 @@ import '../rendering/zot_brush.dart';
 import '../rendering/zot_ground.dart';
 import '../rendering/zot_hand.dart';
 import '../rendering/zot_symbols.dart';
+import 'zot_item_card.dart';
 import 'zot_ui.dart';
 
 /// Feeding, growing up and choosing the team, all on one picture.
@@ -103,12 +104,17 @@ class ZotCareScreenState extends ZotState<ZotCareScreen> {
     setState(() {});
   }
 
-  void _wear(ZotCharm k) {
+  /// First what it does, then the choice to wear it.
+  Future<void> _wear(ZotCharm k) async {
     _idle = 0;
     if (!_save.charms.contains(k)) {
       sound.playInvalid();
       return;
     }
+    sound.playTap();
+    final owner = _save.mons.values.where((m) => m.charm == k).firstOrNull;
+    final yes = await Navigator.of(context).push(ZotItemCard.route(ZotItemCard(appState: app, sound: sound, item: k, wearer: owner?.kind, candidate: mon.kind)));
+    if (!mounted || yes != true) return;
     _save.wear(k, mon);
     _happy = clock.value;
     sound.playSwap();
@@ -159,7 +165,7 @@ class ZotCareScreenState extends ZotState<ZotCareScreen> {
       final o = foot + Offset(320 * s, -4 * s);
       final p = 0.5 + sin(time * 4) * 0.3;
       glow(c, o - Offset(0, 110 * s), 190 * s, 190 * s, const Color(0xFFFFF3A0).withValues(alpha: p));
-      z.shadowOf(c, m.kind.big, o, 78 * s);
+      z.shadowOf(c, m.kind.next, o, 78 * s);
       at(c, foot.dx + 205 * s, foot.dy - 250 * s, () => arrowSign(c), sx: 44 * s * (1 + sin(time * 5) * 0.12));
       glow(c, foot - Offset(0, big), 260 * s, 260 * s, const Color(0xFFFFF3A0).withValues(alpha: 0.35 + hatch * 0.6));
     }

@@ -8,13 +8,17 @@ import 'package:joshbox/games/zottel_island/logic/zot_voice.dart';
 import 'package:joshbox/games/zottel_island/models/zot_area.dart';
 import 'package:joshbox/games/zottel_island/models/zot_book.dart';
 import 'package:joshbox/games/zottel_island/models/zot_save.dart';
+import 'package:joshbox/games/zottel_island/models/zot_secrets.dart';
 import 'package:joshbox/games/zottel_island/models/zot_species.dart';
 import 'package:joshbox/games/zottel_island/rendering/zot_battle_art.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_battle_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_book_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_care_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_help_screen.dart';
+import 'package:joshbox/games/zottel_island/ui/zot_item_card.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_map_screen.dart';
+import 'package:joshbox/games/zottel_island/ui/zot_puzzle_screen.dart';
+import 'package:joshbox/games/zottel_island/ui/zot_team_screen.dart';
 import 'package:joshbox/games/zottel_island/ui/zot_world_screen.dart';
 
 const _sizes = [Size(1280, 800), Size(880, 400), Size(700, 320)];
@@ -170,12 +174,18 @@ void main() {
         await tester.tapAt(tester.getCenter(find.byKey(ValueKey(k))));
         await _run(tester, 0.7);
         expect(book.chapter, k);
-        for (var i = 0; i < book.entries.length; i++) {
+        final family = k == BookChapter.zottel;
+        for (var i = 0; i < book.places; i++) {
           final r = book.cell(i, size);
           expect(r.width, greaterThan(40));
           await tester.tapAt(r.center);
           await _run(tester, 0.1);
-          expect(book.chosen, i);
+          expect(family ? book.chosen ~/ 3 : book.chosen, i);
+          for (var j = 0; j < 3 && family; j++) {
+            await tester.tapAt(book.step(j, size).center);
+            await _run(tester, 0.05);
+            expect(book.chosen, i * 3 + j);
+          }
         }
         expect(tester.takeException(), isNull);
       }
@@ -209,6 +219,11 @@ void main() {
       await _run(tester, 0.8);
       await tester.tap(find.byKey(const ValueKey('apple')));
       await tester.tap(find.byKey(const ValueKey(ZotCharm.claw)));
+      await _run(tester, 0.5);
+      expect(find.byType(ZotItemCard), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('item_wear')));
+      await _run(tester, 0.4);
+      expect(find.byType(ZotItemCard), findsNothing);
       await tester.tap(find.byKey(const ValueKey(ZotCharm.feather))); // not found yet
       await _run(tester, 0.3);
       expect((save.apples, save.mons[ZotKind.pfuetzel]!.health, save.mons[ZotKind.pfuetzel]!.charm), (0, 1, ZotCharm.claw));
@@ -287,12 +302,176 @@ void main() {
     await _run(tester, 1.5);
     expect(save.charms, {charm});
     expect(save.lead!.charm, charm);
+    await _run(tester, 1);
+    await tester.tap(find.byKey(const ValueKey('item_ok')));
+    await _run(tester, 0.5);
+    expect(find.byType(ZotItemCard), findsNothing);
     final tree = w.area.trees.first, apples = save.apples;
     w
       ..hero = Point(tree.x + 2, tree.y + 0.8)
       ..tap(tree.x + 0.4, tree.y + 0.6);
     await _run(tester, 1.5);
     expect(save.apples, greaterThan(apples));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final size in _sizes) {
+    testWidgets('team overview at $size', (tester) async {
+      final state = await _open(tester, size), save = state.zottel;
+      save
+        ..welcome(ZotKind.erbsi, 5)
+        ..welcome(ZotKind.moosel, 24);
+      save.mons[ZotKind.moosel]!.charm = ZotCharm.claw;
+      await tester.tap(find.byKey(const ValueKey('team')));
+      await _run(tester, 0.6);
+      final page = tester.state<ZotTeamScreenState>(find.byType(ZotTeamScreen)), all = Offset.zero & size;
+      final places = [for (final k in ZotKind.smallOnes) page.cell(k, size), for (var i = 0; i < 3; i++) page.slot(i, size), for (var i = 0; i < 4; i++) page.tab(i, size), tester.getRect(find.byKey(const ValueKey('to_care')))];
+      for (final (i, r) in places.indexed) {
+        expect(all.contains(r.topLeft) && all.contains(r.bottomRight - const Offset(0.1, 0.1)), isTrue);
+        expect(r.shortestSide, greaterThan(34));
+        expect(places.skip(i + 1).any(r.overlaps), isFalse, reason: '$i');
+      }
+      for (final k in ZotKind.smallOnes) {
+        await tester.tapAt(page.cell(k, size).center);
+        await _run(tester, 0.1);
+        expect(page.selected, k);
+      }
+      for (var i = 3; i >= 0; i--) {
+        await tester.tapAt(page.tab(i, size).center);
+        await _run(tester, 0.1);
+        expect(page.filter, i == 0 ? null : ZotElement.values[i - 1]);
+      }
+      // Moosel takes the place of the second one
+      await tester.tapAt(page.cell(ZotKind.moosel, size).center);
+      await _run(tester, 1.6);
+      await tester.tapAt(page.slot(1, size).center);
+      await _run(tester, 0.3);
+      expect(save.team, [ZotKind.loewi, ZotKind.moosel, ZotKind.erbsi]);
+      await tester.tap(find.byKey(const ValueKey('to_care')));
+      await _run(tester, 0.6);
+      expect(tester.state<ZotCareScreenState>(find.byType(ZotCareScreen)).mon.kind, ZotKind.moosel);
+      await tester.tap(find.byKey(const ValueKey('back')));
+      await _run(tester, 0.6);
+      expect(find.byType(ZotTeamScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    for (final puzzle in ZotPuzzle.values) {
+      testWidgets('${puzzle.label} at $size', (tester) async {
+        _size(tester, size);
+        for (var level = 1; level <= 3; level++) {
+          final state = AppState();
+          bool? result;
+          await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: Builder(builder: (context) => GestureDetector(onTap: () async {
+            result = await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => ZotPuzzleScreen(appState: state, sound: SoundService(state), puzzle: puzzle, level: level, rng: Random(level))));
+          }, child: const ColoredBox(color: Colors.white, child: SizedBox.expand())))));
+          await tester.tapAt(size.center(Offset.zero));
+          await _run(tester, 0.5);
+          final p = tester.state<ZotPuzzleScreenState>(find.byType(ZotPuzzleScreen)), all = Offset.zero & size, back = tester.getRect(find.byKey(const ValueKey('back')));
+          for (var i = 0; i < p.spots; i++) {
+            final r = p.spot(i, size);
+            expect(all.contains(r.topLeft) && all.contains(r.bottomRight), isTrue);
+            expect(r.shortestSide, greaterThan(44));
+            expect(r.overlaps(back), isFalse);
+          }
+          Future<void> tap(int i) async {
+            for (var n = 0; n < 200 && p.busy && p.solvedAt < 0; n++) {
+              await _run(tester, 0.1);
+            }
+            await tester.tapAt(p.spot(i, size).center);
+            await _run(tester, 0.1);
+          }
+
+          switch (puzzle) {
+            case ZotPuzzle.memory:
+              // First a wrong pair: both close again
+              final other = [for (var i = 1; i < p.spots; i++) i].firstWhere((i) => p.memory.cards[i] != p.memory.cards[0]);
+              await tap(0);
+              await tap(other);
+              await _run(tester, 1.6);
+              expect(p.memory.open, isEmpty);
+              expect(p.memory.done, isEmpty);
+              for (final k in p.memory.cards.toSet()) {
+                for (var i = 0; i < p.spots; i++) {
+                  if (p.memory.cards[i] == k) await tap(i);
+                }
+              }
+            case ZotPuzzle.shadow:
+              await tap(p.shadow.options.indexWhere((k) => k != p.shadow.answer));
+              expect(p.shadow.round, 0);
+              for (var n = 0; n < p.shadow.rounds; n++) {
+                await _run(tester, 1.7);
+                await tap(p.shadow.options.indexOf(p.shadow.answer));
+              }
+            case ZotPuzzle.melody:
+              await tap((p.melody.notes.first + 1) % 4);
+              expect(p.melody.at, 0);
+              while (!p.solved) {
+                await tap(p.melody.notes[p.melody.at]);
+              }
+            case ZotPuzzle.pipes:
+              for (final i in p.pipes.way) {
+                for (var n = 0; n < 4 && p.pipes.isWrong(i); n++) {
+                  await tap(i);
+                }
+              }
+          }
+          expect(p.solved, isTrue);
+          await _run(tester, 4.6);
+          expect(result, isTrue);
+          expect(tester.takeException(), isNull);
+        }
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+  }
+
+  testWidgets('digging, gates, a cave and back again', (tester) async {
+    final state = await _open(tester, _sizes.first), save = state.zottel;
+    var w = _world(tester).world..wilds.clear();
+    ZotSecret at(String id) => w.secrets.firstWhere((o) => o.id == id);
+    Future<void> visit(ZotSecret o, [double seconds = 2]) async {
+      w
+        ..wilds.clear()
+        ..hero = Point(o.x + 1.4, o.y + 0.8)
+        ..tap(o.x, o.solid ? o.y - 0.5 : o.y);
+      await _run(tester, seconds);
+    }
+
+    await visit(at('m_dig1'));
+    expect(save.treasures, {ZotTreasure.boots});
+    expect(find.byType(ZotItemCard), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('item_ok')));
+    await _run(tester, 0.6);
+    expect(w.pace, greaterThan(1));
+    // Nobody with fire yet
+    await visit(at('m_cave'), 1);
+    expect(save.found, isNot(contains('m_cave')));
+    save.welcome(ZotKind.fackli, 2);
+    await visit(at('m_cave'), 1);
+    expect(save.found, contains('m_cave'));
+    await _run(tester, 2.5);
+    w = _world(tester).world;
+    expect(w.area, ZotArea.glowCave);
+    expect(save.known, contains('area:cave0'));
+    // The app starts again in front of the cave
+    expect((ZotSave()..load(save.toJson())).area, 0);
+    w
+      ..wilds.clear()
+      ..hero = const Point(1.5, 7)
+      ..tap(0.3, 7);
+    await _run(tester, 1.5);
+    w = _world(tester).world;
+    expect(w.area, ZotArea.meadow);
+    expect(w.hero.distanceTo(Point(at('m_cave').x, at('m_cave').y)), lessThan(1.5));
+    // The stone with the puzzle
+    await visit(at('m_puzzle1'));
+    expect(find.byType(ZotPuzzleScreen), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('back')));
+    await _run(tester, 0.6);
+    expect(save.found, isNot(contains('m_puzzle1')));
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 
