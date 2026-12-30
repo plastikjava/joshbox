@@ -121,15 +121,30 @@ void drawTeeth(Canvas canvas, int tier) {
   }
 }
 
-/// The stand shows the permanent level: wood, silver, gold.
+/// Permanent levels that look the same share one stand.
+int standOf(int level) => level < 5 ? 1 : level ~/ 5 * 5;
+
+/// The stand shows the permanent level: wood, silver, gold, diamond, magic.
 void _stand(Canvas canvas, int level) {
-  final c = level >= 10 ? _gold : (level >= 5 ? const Color(0xFFC9D6E6) : const Color(0xFFBF8A55));
+  final c = switch (standOf(level)) {
+    1 => const Color(0xFFBF8A55),
+    5 => const Color(0xFFC9D6E6),
+    10 => _gold,
+    15 => const Color(0xFF4FD8F5),
+    _ => const Color(0xFFE05BF0),
+  };
   const side = Rect.fromLTRB(-0.88, 0.62, 0.88, 1.2);
   canvas.drawOval(side, fill(shade(c, 0.45)));
   canvas.drawOval(side, line(shade(c, 0.68), 0.05));
   const top = Rect.fromLTRB(-0.88, 0.55, 0.88, 1.08);
   canvas.drawOval(top, vertical(top, tint(c, 0.45), c));
   canvas.drawOval(top.deflate(0.1), line(shade(c, 0.2), 0.035));
+  if (level >= 15) {
+    // Little stars along the front
+    for (final x in const [-0.5, 0.0, 0.5]) {
+      canvas.drawPath(starPath(Offset(x, 1.1 - x * x * 0.3), 0.13), fill(Colors.white));
+    }
+  }
 }
 
 class _Hero {
@@ -554,7 +569,7 @@ class _Hero {
     }
   }
 
-  // --- Ula: flaps her wings, at the end she floats --------------------------
+  // --- Eulilia: flaps her wings, at the end she floats --------------------------
 
   void owl() {
     final feather = const [Color(0xFFB87842), Color(0xFFB87842), Color(0xFF8399BF), Color(0xFFFFB42B)][tier];

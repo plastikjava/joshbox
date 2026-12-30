@@ -5,16 +5,29 @@ import '../../../core/sound_service.dart';
 import '../../../core/widgets/play_timer_overlay.dart';
 import '../../dino_dash/ui/dash_widgets.dart';
 import '../models/gang_matchups.dart';
+import '../models/gang_perks.dart';
 import '../models/gang_types.dart';
 import '../rendering/gang_art.dart';
 import '../rendering/gang_brush.dart';
+import '../rendering/gang_perk_icons.dart';
+import 'gang_upgrade_help.dart';
 import 'gang_widgets.dart';
 
-/// Shows with faces which hero is good against which balloons.
-class GangHelpScreen extends StatelessWidget {
+/// Two pages: which hero is good against which balloons, and all upgrades.
+class GangHelpScreen extends StatefulWidget {
   final AppState appState;
   final SoundService sound;
   const GangHelpScreen({super.key, required this.appState, required this.sound});
+
+  @override
+  State<GangHelpScreen> createState() => _GangHelpScreenState();
+}
+
+class _GangHelpScreenState extends State<GangHelpScreen> {
+  bool _upgrades = false;
+
+  AppState get appState => widget.appState;
+  SoundService get sound => widget.sound;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -38,7 +51,7 @@ class GangHelpScreen extends StatelessWidget {
                       children: [
                         _header(context),
                         const SizedBox(height: 8),
-                        Expanded(child: _table()),
+                        Expanded(child: _upgrades ? GangUpgradeHelp(appState: appState, onTap: sound.playTap) : _table()),
                       ],
                     ),
                   ),
@@ -61,18 +74,21 @@ class GangHelpScreen extends StatelessWidget {
             },
           ),
           const SizedBox(width: 14),
-          const Expanded(
+          Expanded(
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(
-                'Wer hilft gegen wen?',
-                style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900),
+              child: Row(
+                children: [
+                  _tab(false, const MatchPainter(Match.great), 'Wer hilft?'),
+                  const SizedBox(width: 8),
+                  _tab(true, const PerkPainter(Perk.stronger), 'Upgrades'),
+                ],
               ),
             ),
           ),
           const SizedBox(width: 10),
-          for (final match in Match.values.reversed) ...[
+          if (!_upgrades) for (final match in Match.values.reversed) ...[
             DashPill(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
               child: Row(
@@ -86,6 +102,24 @@ class GangHelpScreen extends StatelessWidget {
             if (match != Match.bad) const SizedBox(width: 6),
           ],
         ],
+      );
+
+  Widget _tab(bool upgrades, CustomPainter picture, String label) => SizedBox(
+        height: 52,
+        child: GangButton(
+          color: _upgrades == upgrades ? kDashYellow : Colors.white,
+          onTap: () {
+            sound.playTap();
+            setState(() => _upgrades = upgrades);
+          },
+          child: Row(
+            children: [
+              SizedBox.square(dimension: 34, child: CustomPaint(painter: picture)),
+              const SizedBox(width: 6),
+              Text(label, style: const TextStyle(color: kDashInk, fontSize: 20, fontWeight: FontWeight.w900)),
+            ],
+          ),
+        ),
       );
 
   Widget _table() => Container(

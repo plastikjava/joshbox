@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../logic/gang_engine.dart';
 import '../models/gang_types.dart';
 import 'gang_art.dart';
+import 'gang_guards.dart';
 
 /// Ready-made pictures of heroes and balloons. A hero consists of more than a
 /// hundred shapes, so every pose is drawn once and then only copied.
@@ -62,7 +63,7 @@ class GangSprites {
     final attacking = attack > 0 && attack < 1;
     final phase = time + g.pos.x * 0.7 + g.pos.y;
     final frame = attacking ? (attack * _attackFrames).floor() : (phase / kGuardLoop * _idleFrames).floor() % _idleFrames;
-    final band = g.level >= 10 ? 10 : (g.level >= 5 ? 5 : 1);
+    final band = standOf(g.level);
     const r = 0.62, half = r * 1.92;
     if (away != null) {
       // Pinky is out hunting: only her stand stays here

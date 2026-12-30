@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../../../core/app_state.dart';
+import '../../../core/app_theme.dart';
 import '../../../core/sound_service.dart';
 import '../../../core/widgets/play_timer_overlay.dart';
 import '../../dino_dash/ui/dash_widgets.dart';
@@ -15,6 +16,7 @@ import '../rendering/gang_painter.dart';
 import '../rendering/gang_perk_icons.dart';
 import '../rendering/gang_scene.dart';
 import '../rendering/gang_sprites.dart';
+import 'gang_difficulty.dart';
 import 'gang_help_screen.dart';
 import 'gang_team_screen.dart';
 import 'gang_widgets.dart';
@@ -43,7 +45,7 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
     8: 'Mit Diamanten werden deine Helden für immer stärker!',
     9: 'Neu: Rocco trifft viele Ballons auf einmal!',
     11: 'Neu: Elli spritzt Ballons mit Wasser zurück!',
-    13: 'Neu: Ula trifft auch ganz weit weg!',
+    13: 'Neu: Eulilia trifft auch ganz weit weg!',
     15: 'Neu: Pinky nagt Steinballons an!',
     17: 'Neu: Wolli macht Blitze, die von Ballon zu Ballon springen!',
   };
@@ -70,6 +72,7 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
   int _newStars = 0;
   int _gems = 0;
   List<GuardKind> _newGuards = const [];
+  BalloonDifficulty? _newMode;
 
   @override
   void initState() {
@@ -96,6 +99,7 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
     _cardAt = null;
     _armed = null;
     _newGuards = const [];
+    _newMode = null;
   }
 
   @override
@@ -159,12 +163,14 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
   }
 
   void _finish() {
-    final state = widget.appState, n = widget.level.number;
+    final state = widget.appState, n = widget.level.number, mode = widget.level.mode;
+    final open = BalloonDifficulty.values.where(state.balloonDifficultyUnlocked).toSet();
     final before = GuardKind.values.where(state.guardUnlocked).toSet();
     _stars = _engine.stars;
-    _newStars = max(0, _stars - state.balloonLevelProgress(n).stars);
-    _gems = _stars > 0 ? gemsForWin(n, _newStars) : gemsForLoss(n, _engine.wave, _engine.waves);
-    state.recordBalloonResult(n, _stars, _engine.pops, _gems);
+    _newStars = max(0, _stars - state.balloonLevelProgress(n, mode).stars);
+    _gems = _stars > 0 ? gemsForWin(n, _newStars, mode) : gemsForLoss(n, _engine.wave, _engine.waves, mode);
+    state.recordBalloonResult(n, _stars, _engine.pops, _gems, mode);
+    _newMode = BalloonDifficulty.values.where((d) => state.balloonDifficultyUnlocked(d) && !open.contains(d)).firstOrNull;
     _newGuards = [for (final k in GuardKind.values) if (state.guardUnlocked(k) && !before.contains(k)) k];
     _cancelPlacing();
     _select(null);
@@ -374,13 +380,22 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
           DashPill(child: GangCount(GangIcon.coin, '${_engine.coins}', size: 24)),
           const Spacer(),
           DashPill(
-            child: Text(
-              'Level ${widget.level.number} · $_waveText',
-              style: const TextStyle(color: kDashInk, fontSize: 20, fontWeight: FontWeight.w900),
+            child: Row(
+              children: [
+                _modePicture(26),
+                const SizedBox(width: 7),
+                Text(
+                  'Level ${widget.level.number} · $_waveText',
+                  style: const TextStyle(color: kDashInk, fontSize: 20, fontWeight: FontWeight.w900),
+                ),
+              ],
             ),
           ),
         ],
       );
+
+  Widget _modePicture(double size) =>
+      SizedBox.square(dimension: size, child: CustomPaint(painter: DifficultyPainter(widget.level.mode)));
 
   Widget _hudBlock() => FittedBox(
         child: SizedBox(
@@ -419,7 +434,7 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
       );
 
   Widget _field() {
-    final tip = _engine.wave == 0 && _engine.phase == GangPhase.build
+    final tip = widget.level.mode == BalloonDifficulty.easy && _engine.wave == 0 && _engine.phase == GangPhase.build
         ? (widget.level.number == 1 && _engine.guards.isNotEmpty ? 'Super! Drück jetzt auf Start!' : _tips[widget.level.number])
         : null;
     return Container(
@@ -898,6 +913,17 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
         border: kDashYellow,
         children: [
           _title('Pause'),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _modePicture(38),
+              const SizedBox(width: 8),
+              Text(
+                'Level ${widget.level.number} · ${widget.level.mode.label}',
+                style: const TextStyle(color: Color(0xFF6E5E8C), fontSize: 20, fontWeight: FontWeight.w900),
+              ),
+            ],
+          ),
           _buttons([
             _mapButton(),
             _againButton(),
@@ -949,6 +975,24 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
           ],
         ),
         _gemLine(),
+        if (_newMode case final mode?)
+          Container(
+            margin: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(color: Color.lerp(mode.color, Colors.white, 0.7), borderRadius: BorderRadius.circular(22)),
+            child: Row(
+              children: [
+                SizedBox.square(dimension: 64, child: CustomPaint(painter: DifficultyPainter(mode))),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Neu: ${mode.label}!\nWähle es auf der Karte oben rechts. Dort gibt es mehr Diamanten!',
+                    style: const TextStyle(color: kDashInk, fontSize: 18, height: 1.25, fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ],
+            ),
+          ),
         for (final kind in _newGuards)
           Container(
             margin: const EdgeInsets.only(top: 10),
@@ -979,7 +1023,7 @@ class _GangGameScreenState extends State<GangGameScreen> with TickerProviderStat
                 widget.sound.playTap();
                 Navigator.of(context).pushReplacement(
                   MaterialPageRoute<void>(
-                    builder: (_) => GangGameScreen(appState: widget.appState, sound: widget.sound, level: GangLevels.all[next - 1]),
+                    builder: (_) => GangGameScreen(appState: widget.appState, sound: widget.sound, level: GangLevels.of(widget.level.mode)[next - 1]),
                   ),
                 );
               },

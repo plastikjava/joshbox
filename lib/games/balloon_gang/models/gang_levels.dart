@@ -1,4 +1,5 @@
 import 'dart:math';
+import '../../../core/app_theme.dart';
 import 'gang_types.dart';
 
 typedef _P = (double, double);
@@ -8,21 +9,28 @@ class GangLevel {
   final List<Point<double>> path;
   final List<List<WaveGroup>> waves;
   final int blimpHp;
-  const GangLevel(this.number, this.path, this.waves, this.blimpHp);
+  final BalloonDifficulty mode;
+  const GangLevel(this.number, this.path, this.waves, this.blimpHp, this.mode);
 
-  double get tough => GangLevels.toughness(number);
+  /// The easy level that has about the same balloons.
+  double get grade => GangLevels.gradeOf(mode, number);
 
-  double get speed => 1 + 0.2 * tough * GangLevels.roomOf(number, path);
-  int get stoneHp => (BalloonKind.stone.hp * (1 + 1.1 * tough)).round();
+  /// How much more the harder modes take on top of that.
+  double get power => GangLevels.powerOf(mode, number);
+
+  double get tough => GangLevels.toughness(grade);
+
+  double get speed => (1 + 0.2 * tough * GangLevels.roomOf(grade, path)) * (1 + 0.04 * mode.index);
+  int get stoneHp => (BalloonKind.stone.hp * (1 + 1.1 * tough) * power).round();
 
   /// From level 14 to 20 the last rounds of a level get harder and harder.
-  double get _squeeze => ((number - 13) / 7).clamp(0.0, 1.0);
+  double get _squeeze => ((grade - 13) / 7).clamp(0.0, 1.0);
 
   /// Coins for one popped balloon. Late rounds bring so many balloons that the
   /// whole field would be full of finished heroes otherwise.
   double coinsPerPop(int wave) {
     final late = max(0, wave / (waves.length - 1) - 0.4);
-    return (1 - 0.65 * tough) / GangLevels.roomOf(number, path) / (1 + 0.5 * late * _squeeze);
+    return (1 - 0.65 * tough) / GangLevels.roomOf(grade, path) / (1 + 0.5 * late * _squeeze);
   }
 
   /// More balloons would otherwise fill the confetti cannon all the time.
@@ -30,7 +38,7 @@ class GangLevel {
 
   int hpOf(BalloonKind kind, int wave) => switch (kind) {
         BalloonKind.stone => (stoneHp * (1 + _squeeze * max(0, wave / (waves.length - 1) - 0.6))).round(),
-        BalloonKind.blimp => hasBoss && wave == waves.length - 1 ? blimpHp : (27 * (number - 6) * wave / waves.length).round(),
+        BalloonKind.blimp => hasBoss && wave == waves.length - 1 ? blimpHp : (27 * (grade - 6) * power * wave / waves.length).round(),
         _ => kind.hp,
       };
 
@@ -42,7 +50,19 @@ class GangLevel {
 class GangLevels {
   /// 0 up to level 9, then rising quickly to 1 in the last level: by then heroes
   /// have permanent upgrades, so the balloons get more, faster and harder as well.
-  static double toughness(int n) => pow(max(0, n - 9) / 15, 0.35).toDouble();
+  static double toughness(num n) => pow(max(0, n - 9) / 15, 0.35).toDouble();
+
+  static double gradeOf(BalloonDifficulty mode, int n) => switch (mode) {
+        BalloonDifficulty.easy => n.toDouble(),
+        BalloonDifficulty.medium => 12 + n / 2,
+        BalloonDifficulty.hard => 16 + n / 3,
+      };
+
+  static double powerOf(BalloonDifficulty mode, int n) => switch (mode) {
+        BalloonDifficulty.easy => 1,
+        BalloonDifficulty.medium => 1.1 + 0.5 * n / 24,
+        BalloonDifficulty.hard => 1.6 + 1.2 * n / 24,
+      };
 
   static const int perWorld = 6;
   static const int count = 24;
@@ -62,21 +82,32 @@ class GangLevels {
     [(8, 11), (8, 7.6), (3, 7.6), (3, 2), (13, 2), (13, 7.6), (10.6, 7.6), (10.6, 4.8), (6, 4.8)],
   ];
 
-  static final List<GangLevel> all = [for (var n = 1; n <= count; n++) _build(n)];
+  static final Map<BalloonDifficulty, List<GangLevel>> _all = {
+    for (final mode in BalloonDifficulty.values) mode: [for (var n = 1; n <= count; n++) _build(mode, n)],
+  };
 
-  static GangLevel _build(int n) {
+  static List<GangLevel> get all => of(BalloonDifficulty.easy);
+  static List<GangLevel> of(BalloonDifficulty mode) => _all[mode]!;
+
+  static GangLevel _build(BalloonDifficulty mode, int n) {
+    final world = (n - 1) ~/ perWorld;
     final mirrored = n > _paths.length;
     final path = [for (final (x, y) in _paths[(n - 1) % _paths.length]) Point<double>(mirrored ? 16 - x : x, y)];
     return GangLevel(
       n,
       path,
-      _waves(n, path),
-      const [60, 180, 420, 800][(n - 1) ~/ perWorld],
+      _waves(mode, n, path),
+      switch (mode) {
+        BalloonDifficulty.easy => const [60, 180, 420, 800],
+        BalloonDifficulty.medium => const [350, 600, 900, 1300],
+        BalloonDifficulty.hard => const [900, 1300, 1800, 2400],
+      }[world],
+      mode,
     );
   }
 
   /// On a short path the heroes have less time, so fewer balloons come.
-  static double roomOf(int n, List<Point<double>> path) {
+  static double roomOf(num n, List<Point<double>> path) {
     if (n <= 9) return 1;
     var length = 0.0;
     for (var i = 1; i < path.length; i++) {
@@ -85,16 +116,18 @@ class GangLevels {
     return min(1, pow(length / 36, 3).toDouble());
   }
 
-  static List<List<WaveGroup>> _waves(int n, List<Point<double>> path) {
-    final room = roomOf(n, path);
+  static List<List<WaveGroup>> _waves(BalloonDifficulty mode, int n, List<Point<double>> path) {
+    final grade = gradeOf(mode, n), power = powerOf(mode, n);
+    final room = roomOf(grade, path) * power;
     final total = 10 + n ~/ 4;
     // Later levels end with much stronger waves; the way there is spread over all rounds.
-    final peak = 4.6 + n / 3;
-    return [for (var w = 0; w < total; w++) _wave(n, w, peak * w / (total - 1), room, last: w == total - 1)];
+    final peak = 4.6 + grade / 3;
+    return [for (var w = 0; w < total; w++) _wave(grade, w, w / (total - 1), peak, room, last: w == total - 1, boss: n % perWorld == 0)];
   }
 
-  static List<WaveGroup> _wave(int n, int w, double strength, double room, {required bool last}) {
-    final progress = w / (9 + n ~/ 4);
+  static List<WaveGroup> _wave(double n, int w, double progress, double peak, double room,
+      {required bool last, required bool boss}) {
+    final strength = peak * progress;
     // Total pops of the wave and the strongest balloon in it
     final budget = (7 + 2.4 * n) * (0.65 + 0.5 * strength) * (1 + 0.022 * n * strength) *
         (1 + toughness(n) * (progress + (n > 20 ? 2 : 4) * max(0, progress - 0.55))) *
@@ -134,7 +167,7 @@ class GangLevels {
     if (!last && n > 14 && progress > 0.6 && w % 3 != 0) {
       groups.add(WaveGroup(BalloonKind.blimp, n > 20 && progress > 0.8 ? 2 : 1, 3, start * 0.4));
     }
-    if (last && n % perWorld == 0) groups.add(WaveGroup(BalloonKind.blimp, 1, 1, start));
+    if (last && boss) groups.add(WaveGroup(BalloonKind.blimp, 1, 1, start));
     return groups;
   }
 }

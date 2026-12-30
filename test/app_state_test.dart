@@ -14,6 +14,37 @@ Future<AppState> _start() async {
 }
 
 void main() {
+  test('every balloon difficulty keeps its own stars, old saves are the easy one', () async {
+    SharedPreferences.setMockInitialValues({
+      _key: jsonEncode({
+        'balloonProgress': {'11': const LevelProgress(stars: 3, highScore: 9).toJson()},
+        'balloonGems': 70,
+        'balloonUpgrades': {'hedgehog': 9},
+      }),
+    });
+    final a = await _start();
+    expect(a.balloonHighestOf(BalloonDifficulty.easy), 12);
+    expect(a.balloonUpgrade('hedgehog'), 9);
+    a.setBalloonDifficulty(BalloonDifficulty.medium);
+    expect(a.balloonDifficulty, BalloonDifficulty.easy); // still locked
+    a.recordBalloonResult(12, 1, 5, 10);
+    a.setBalloonDifficulty(BalloonDifficulty.medium);
+    a.recordBalloonResult(1, 2, 7, 10, BalloonDifficulty.medium);
+
+    final b = await _start();
+    expect(b.balloonDifficulty, BalloonDifficulty.medium);
+    expect(b.balloonLevelProgress(1).stars, 0);
+    expect(b.balloonLevelProgress(1, BalloonDifficulty.medium).stars, 2);
+    expect(b.balloonHighestOf(BalloonDifficulty.medium), 2);
+    expect(b.balloonHighestUnlocked, 13);
+    expect(b.totalBalloonStars, 6);
+    expect(b.balloonGems, 90);
+    expect(b.balloonDifficultyUnlocked(BalloonDifficulty.hard), isFalse);
+    b.resetProgress();
+    expect(b.totalBalloonStars, 0);
+    expect(b.balloonDifficulty, BalloonDifficulty.easy);
+  });
+
   test('progress, skins and settings survive an app restart', () async {
     SharedPreferences.setMockInitialValues({});
     final a = await _start();

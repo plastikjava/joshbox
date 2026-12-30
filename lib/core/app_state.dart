@@ -89,7 +89,10 @@ class AppState extends ChangeNotifier {
   MonsterSkinId _selectedMonsterSkin = MonsterSkinId.fluffy;
   final Set<String> _unlockedMonsterSkins = {'fluffy'};
 
-  final Map<int, LevelProgress> _balloonProgress = {};
+  final Map<BalloonDifficulty, Map<int, LevelProgress>> _balloonProgress = {
+    for (final d in BalloonDifficulty.values) d: {},
+  };
+  BalloonDifficulty _balloonDifficulty = BalloonDifficulty.easy;
   int _balloonGems = 0;
   final Map<String, int> _balloonUpgrades = {}; // steps bought with gems
 
@@ -146,7 +149,8 @@ class AppState extends ChangeNotifier {
   int get totalBlockStars => _blockProgress.values.fold(0, (a, b) => a + b.stars);
   int get totalDashStars => _dashProgress.values.fold(0, (a, b) => a + b.stars);
   int get totalMonsterStars => _monsterProgress.values.fold(0, (a, b) => a + b.stars);
-  int get totalBalloonStars => _balloonProgress.values.fold(0, (a, b) => a + b.stars);
+  int get totalBalloonStars => BalloonDifficulty.values.fold(0, (a, d) => a + balloonStars(d));
+  int balloonStars(BalloonDifficulty d) => _balloonProgress[d]!.values.fold(0, (a, b) => a + b.stars);
   int get totalEarnedStars =>
       totalCandyStars +
       totalBreakerStars +
@@ -211,10 +215,24 @@ class AppState extends ChangeNotifier {
     return (maxDone + 1).clamp(1, 30);
   }
 
-  int get balloonHighestUnlocked {
+  /// The furthest level on any difficulty, which decides about the heroes.
+  int get balloonHighestUnlocked =>
+      BalloonDifficulty.values.map(balloonHighestOf).reduce((a, b) => a > b ? a : b);
+
+  /// Harder modes open after this many levels of the one before.
+  static const int balloonLevelsForNext = 12;
+
+  bool balloonDifficultyUnlocked(BalloonDifficulty d) =>
+      d == BalloonDifficulty.easy ||
+      balloonHighestOf(BalloonDifficulty.values[d.index - 1]) > balloonLevelsForNext;
+
+  BalloonDifficulty get balloonDifficulty =>
+      balloonDifficultyUnlocked(_balloonDifficulty) ? _balloonDifficulty : BalloonDifficulty.easy;
+
+  int balloonHighestOf(BalloonDifficulty d) {
     if (_allLevelsUnlocked) return 24;
     var maxDone = 0;
-    for (final e in _balloonProgress.entries) {
+    for (final e in _balloonProgress[d]!.entries) {
       if (e.value.stars > 0 && e.key > maxDone) maxDone = e.key;
     }
     return (maxDone + 1).clamp(1, 24);
@@ -225,8 +243,8 @@ class AppState extends ChangeNotifier {
   /// How many steps of a permanent upgrade were bought.
   int balloonUpgrade(String id) => _balloonUpgrades[id] ?? 0;
 
-  LevelProgress balloonLevelProgress(int level) =>
-      _balloonProgress[level] ?? const LevelProgress();
+  LevelProgress balloonLevelProgress(int level, [BalloonDifficulty d = BalloonDifficulty.easy]) =>
+      _balloonProgress[d]![level] ?? const LevelProgress();
 
   LevelProgress monsterLevelProgress(int level) =>
       _monsterProgress[level] ?? const LevelProgress();
@@ -293,7 +311,10 @@ class AppState extends ChangeNotifier {
     _unlockedMonsterSkins.addAll(_readStrings(data, 'unlockedMonsterSkins'));
     _loadProgress(data, 'monsterProgress', _monsterProgress);
 
-    _loadProgress(data, 'balloonProgress', _balloonProgress);
+    for (final d in BalloonDifficulty.values) {
+      _loadProgress(data, _balloonKey(d), _balloonProgress[d]!);
+    }
+    _balloonDifficulty = BalloonDifficulty.fromId(_read(data, 'balloonDiff', 'easy'));
     _balloonGems = _readInt(data, 'balloonGems');
     final upgrades = _read<Map<String, dynamic>>(data, 'balloonUpgrades', const {});
     for (final id in upgrades.keys) {
@@ -355,6 +376,17 @@ class AppState extends ChangeNotifier {
 
   void setBreakerDifficulty(BreakerDifficulty diff) {
     _breakerDifficulty = diff;
+    _save();
+    notifyListeners();
+  }
+
+  /// Easy keeps the key from before there were difficulties.
+  static String _balloonKey(BalloonDifficulty d) =>
+      d == BalloonDifficulty.easy ? 'balloonProgress' : 'balloonProgress_${d.id}';
+
+  void setBalloonDifficulty(BalloonDifficulty d) {
+    if (!balloonDifficultyUnlocked(d)) return;
+    _balloonDifficulty = d;
     _save();
     notifyListeners();
   }
@@ -456,9 +488,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// Saves a won or lost level (0 stars) together with the gems earned in it.
-  void recordBalloonResult(int level, int stars, int score, int gems) {
-    final prev = balloonLevelProgress(level);
-    _balloonProgress[level] = LevelProgress(
+  void recordBalloonResult(int level, int stars, int score, int gems, [BalloonDifficulty d = BalloonDifficulty.easy]) {
+    final prev = balloonLevelProgress(level, d);
+    _balloonProgress[d]![level] = LevelProgress(
       stars: stars > prev.stars ? stars : prev.stars,
       highScore: score > prev.highScore ? score : prev.highScore,
     );
@@ -643,7 +675,10 @@ class AppState extends ChangeNotifier {
       ..clear()
       ..add('fluffy');
     _monsterProgress.clear();
-    _balloonProgress.clear();
+    for (final progress in _balloonProgress.values) {
+      progress.clear();
+    }
+    _balloonDifficulty = BalloonDifficulty.easy;
     _balloonGems = 0;
     _balloonUpgrades.clear();
     _dashProgress.clear();
@@ -677,9 +712,6 @@ class AppState extends ChangeNotifier {
     final mbp = <String, dynamic>{};
     _monsterProgress.forEach((k, v) => mbp['$k'] = v.toJson());
 
-    final bgp = <String, dynamic>{};
-    _balloonProgress.forEach((k, v) => bgp['$k'] = v.toJson());
-
     final data = {
       'spentStars': _spentStars,
       'avatar': _selectedAvatar.id,
@@ -711,7 +743,9 @@ class AppState extends ChangeNotifier {
       'blockProgress': blp,
       'dashProgress': dp,
       'monsterProgress': mbp,
-      'balloonProgress': bgp,
+      for (final d in BalloonDifficulty.values)
+        _balloonKey(d): {for (final e in _balloonProgress[d]!.entries) '${e.key}': e.value.toJson()},
+      'balloonDiff': _balloonDifficulty.id,
       'balloonGems': _balloonGems,
       'balloonUpgrades': _balloonUpgrades,
     };

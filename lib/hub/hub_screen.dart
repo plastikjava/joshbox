@@ -141,8 +141,8 @@ class _HubScreenState extends State<HubScreen> with SingleTickerProviderStateMix
         previewBuilder: (size) => _GangPreview(size: size),
         screenBuilder: (_, state, sound) => GangLevelMapScreen(appState: state, sound: sound),
         starsEarned: (state) => state.totalBalloonStars,
-        maxStars: GangLevels.count * 3,
-        progressBadge: (state) => 'Level ${state.balloonHighestUnlocked}/${GangLevels.count}',
+        maxStars: GangLevels.count * 3 * BalloonDifficulty.values.length,
+        progressBadge: (state) => 'Level ${state.balloonHighestOf(state.balloonDifficulty)}/${GangLevels.count}',
       ),
     ];
   }

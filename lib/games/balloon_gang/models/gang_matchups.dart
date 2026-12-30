@@ -26,7 +26,7 @@ enum Match {
 /// Measured in the engine: damage for the same coins against far too many
 /// balloons, on average over several upgrades. A test keeps this honest.
 /// Two heroes are judged by what they are there for: Pingo slows everything
-/// down but blimps, Ula always picks the strongest balloon.
+/// down but blimps, Eulilia always picks the strongest balloon.
 Match? matchOf(GuardKind kind, BalloonGroup group) {
   const bad = Match.bad, okay = Match.okay, great = Match.great;
   final row = switch (kind) {

@@ -1,8 +1,10 @@
 import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:joshbox/core/app_theme.dart';
 import 'package:joshbox/games/balloon_gang/logic/gang_engine.dart';
 import 'package:joshbox/games/balloon_gang/models/gang_levels.dart';
 import 'package:joshbox/games/balloon_gang/models/gang_matchups.dart';
+import 'package:joshbox/games/balloon_gang/models/gang_perk_text.dart';
 import 'package:joshbox/games/balloon_gang/models/gang_perks.dart';
 import 'package:joshbox/games/balloon_gang/models/gang_types.dart';
 
@@ -166,6 +168,40 @@ void main() {
     }
   });
 
+  test('the harder modes need the permanent levels, but can be won', () {
+    int wins(BalloonDifficulty mode, int n, int guardLevel) => [
+          for (var seed = 1; seed <= 6; seed++)
+            if (_play(
+                  GangLevels.of(mode)[n - 1],
+                  Loadout(guards: {for (final k in GuardKind.values) k: guardLevel}, coins: 3, hearts: 3, confetti: 2),
+                  seed,
+                ).phase ==
+                GangPhase.won)
+              seed,
+        ].length;
+    // Right after opening a mode its first level works out
+    expect(wins(BalloonDifficulty.medium, 1, 6), greaterThanOrEqualTo(3));
+    expect(wins(BalloonDifficulty.hard, 1, 11), greaterThanOrEqualTo(3));
+    for (final n in [18, 21, 24]) {
+      expect(wins(BalloonDifficulty.medium, n, 3), 0, reason: 'medium $n');
+      expect(wins(BalloonDifficulty.medium, n, 16), greaterThanOrEqualTo(2), reason: 'medium $n');
+      expect(wins(BalloonDifficulty.hard, n, 6), lessThanOrEqualTo(1), reason: 'hard $n');
+      expect(wins(BalloonDifficulty.hard, n, 20), greaterThanOrEqualTo(2), reason: 'hard $n');
+    }
+  });
+
+  test('the texts about upgrades have the right numbers', () {
+    String text(Perk p, GuardKind k, int from, int to) => perkText(p, k, GuardStats.of(k, from, 1), GuardStats.of(k, to, 1));
+    expect(text(Perk.pierce, GuardKind.hedgehog, 1, 2), 'Fliegt durch: Jeder Stachel trifft bis zu 3 statt 1 Ballons.');
+    expect(text(Perk.faster, GuardKind.hedgehog, 0, 1), 'Schneller: greift alle 0,58 statt 0,8 Sekunden an.');
+    expect(text(Perk.coins, GuardKind.chicken, 0, 1), 'Mehr Münzen: Jedes Ei bringt 15 statt 10 Münzen.');
+    for (final kind in GuardKind.values) {
+      for (var tier = 0; tier < GuardKind.maxTier; tier++) {
+        expect(perksBetween(GuardStats.of(kind, tier, 1), GuardStats.of(kind, tier + 1, 1)), isNotEmpty);
+      }
+    }
+  });
+
   test('Pinky picks stone balloons, and they crumble after the bite', () {
     final e = GangEngine(GangLevels.all.first, const Loadout(guards: {GuardKind.rat: 1}));
     e.coins = 10000;
@@ -232,7 +268,7 @@ void main() {
 
     for (final group in BalloonGroup.values) {
       final score = <GuardKind, double>{};
-      // Pingo and Ula are judged by how they work, Berta does not fight
+      // Pingo and Eulilia are judged by how they work, Berta does not fight
       final kinds = GuardKind.values.where((k) => k != GuardKind.chicken && k != GuardKind.penguin && k != GuardKind.owl);
       for (final (tier, level) in const [(0, 1), (1, 1), (3, 1), (0, 10), (1, 10), (3, 10)]) {
         final all = {for (final k in kinds) k: power(k, group, tier, level)};

@@ -408,7 +408,7 @@ class GangEngine {
     Balloon? best;
     for (final b in _within(g.pos, g.stats.range)) {
       if (b.pos.x < -0.3 || b.pos.x > width + 0.3 || b.pos.y < -0.3 || b.pos.y > height + 0.3) continue;
-      // Ula takes the strongest balloon, Pinky likes stone, everybody else the first one.
+      // Eulilia takes the strongest balloon, Pinky likes stone, everybody else the first one.
       final better = best == null ||
           switch (g.kind) {
             GuardKind.owl when b.kind != best.kind => b.kind.index > best.kind.index,

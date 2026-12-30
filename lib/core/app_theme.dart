@@ -83,6 +83,19 @@ enum BreakerDifficulty {
       BreakerDifficulty.values.firstWhere((e) => e.id == id, orElse: () => BreakerDifficulty.easy);
 }
 
+enum BalloonDifficulty {
+  easy('easy', 'Leicht'),
+  medium('medium', 'Mittel'),
+  hard('hard', 'Schwer');
+
+  final String id;
+  final String label;
+  const BalloonDifficulty(this.id, this.label);
+
+  static BalloonDifficulty fromId(String id) =>
+      BalloonDifficulty.values.firstWhere((e) => e.id == id, orElse: () => BalloonDifficulty.easy);
+}
+
 enum MeowSkinId {
   calico('calico', 'Glückskatze', 0, Color(0xFFFFA94D), Color(0xFFFF6B9D)),
   spaceCat('spaceCat', 'Astro-Katze', 6, Color(0xFF3CE8FF), Color(0xFF7B61FF)),

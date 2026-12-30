@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joshbox/core/app_state.dart';
+import 'package:joshbox/core/app_theme.dart';
 import 'package:joshbox/core/sound_service.dart';
 import 'package:joshbox/core/update_service.dart';
 import 'package:joshbox/games/balloon_gang/logic/gang_engine.dart';
@@ -198,6 +199,79 @@ void main() {
       await tester.tap(find.text('Weiter'));
       await _run(tester, 0.5);
       expect(engine.balloons.first.distance, greaterThan(where));
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final size in const [Size(1280, 800), Size(700, 320)]) {
+    testWidgets('difficulties are chosen on the map at $size', (tester) async {
+      _size(tester, size);
+      final state = AppState();
+      final sound = SoundService(state);
+      await tester.pumpWidget(MaterialApp(home: GangLevelMapScreen(appState: state, sound: sound)));
+      final medium = find.byKey(const ValueKey('difficulty_medium'));
+      await tester.tap(medium);
+      await _run(tester, 1);
+      expect(state.balloonDifficulty, BalloonDifficulty.easy);
+      expect(find.textContaining('Level 12 auf Leicht'), findsOneWidget);
+      await _run(tester, 4);
+
+      state.recordBalloonResult(12, 3, 1, 0);
+      await tester.pump();
+      await tester.tap(medium);
+      await _run(tester, 0.5);
+      expect(state.balloonDifficulty, BalloonDifficulty.medium);
+      expect(find.text('0/72'), findsOneWidget);
+      await tester.tap(find.text('1'));
+      await _run(tester, 1);
+      final engine = _scene(tester).engine;
+      expect(engine.level.mode, BalloonDifficulty.medium);
+
+      // The result counts for this difficulty only
+      engine.hearts = 1;
+      await tester.tap(find.text('Start'));
+      await _run(tester, 40);
+      expect(find.text('Oh nein, die Torte!'), findsOneWidget);
+      expect(state.balloonHighestOf(BalloonDifficulty.medium), 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('winning level 12 opens the next difficulty at $size', (tester) async {
+      _size(tester, size);
+      final state = AppState();
+      await tester.pumpWidget(MaterialApp(
+        home: GangGameScreen(appState: state, sound: SoundService(state), level: GangLevels.all[11]),
+      ));
+      await _run(tester, 0.2);
+      final engine = _scene(tester).engine..wave = 12;
+      await tester.tap(find.text('Start'));
+      for (var i = 0; i < 2000 && !engine.finished; i++) {
+        engine.hearts = 20;
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await _run(tester, 3);
+      expect(find.textContaining('Neu: Mittel!'), findsOneWidget);
+      expect(state.balloonDifficultyUnlocked(BalloonDifficulty.medium), isTrue);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the help explains all upgrades at $size', (tester) async {
+      _size(tester, size);
+      final state = AppState();
+      await tester.pumpWidget(MaterialApp(home: GangHelpScreen(appState: state, sound: SoundService(state))));
+      await tester.tap(find.text('Upgrades'));
+      await tester.pump();
+      for (final kind in GuardKind.values) {
+        await tester.tap(find.byKey(ValueKey('help_${kind.id}')));
+        await tester.pump();
+        for (final name in kind.tierNames) {
+          await tester.scrollUntilVisible(find.text(name), 60, scrollable: find.byType(Scrollable).last);
+        }
+        await tester.scrollUntilVisible(find.textContaining('von Stufe 1 bis 20'), 60, scrollable: find.byType(Scrollable).last);
+      }
+      await tester.tap(find.byKey(const ValueKey('help_team')));
+      await tester.pump();
+      expect(find.textContaining('Sparschwein'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   }

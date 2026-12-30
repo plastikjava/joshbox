@@ -1,12 +1,14 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../../core/app_state.dart';
+import '../../../core/app_theme.dart';
 import '../../../core/sound_service.dart';
 import '../../dino_dash/ui/dash_widgets.dart';
 import '../models/gang_levels.dart';
 import '../models/gang_types.dart';
 import '../rendering/gang_art.dart';
 import '../rendering/gang_ground.dart';
+import 'gang_difficulty.dart';
 import 'gang_game_screen.dart';
 import 'gang_help_screen.dart';
 import 'gang_team_screen.dart';
@@ -22,11 +24,13 @@ class GangLevelMapScreen extends StatefulWidget {
 }
 
 class _GangLevelMapScreenState extends State<GangLevelMapScreen> {
-  ScrollController? _scroll;
+  final Map<BalloonDifficulty, ScrollController> _scroll = {};
 
   @override
   void dispose() {
-    _scroll?.dispose();
+    for (final s in _scroll.values) {
+      s.dispose();
+    }
     super.dispose();
   }
 
@@ -38,10 +42,13 @@ class _GangLevelMapScreenState extends State<GangLevelMapScreen> {
   @override
   Widget build(BuildContext context) {
     final state = widget.appState;
+    // Phones have no room for words in the header
+    final small = MediaQuery.sizeOf(context).width < 1100;
     return ListenableBuilder(
       listenable: state,
       builder: (context, _) {
-        final highest = state.balloonHighestUnlocked;
+        final mode = state.balloonDifficulty;
+        final highest = state.balloonHighestOf(mode);
         return Scaffold(
           body: DecoratedBox(
             decoration: const BoxDecoration(
@@ -86,7 +93,7 @@ class _GangLevelMapScreenState extends State<GangLevelMapScreen> {
                         const SizedBox(width: 10),
                         DashButton(
                           icon: Icons.auto_awesome_rounded,
-                          label: state.gangUpgradeReady ? 'Helden verbessern!' : 'Helden',
+                          label: small ? null : 'Helden',
                           color: state.gangUpgradeReady ? kDashGreen : Colors.white,
                           onTap: () => _push(GangTeamScreen(appState: state, sound: widget.sound)),
                         ),
@@ -99,12 +106,14 @@ class _GangLevelMapScreenState extends State<GangLevelMapScreen> {
                               const Icon(Icons.star_rounded, color: Color(0xFFFFA91E), size: 24),
                               const SizedBox(width: 4),
                               Text(
-                                '${state.totalBalloonStars}/${GangLevels.count * 3}',
+                                '${state.balloonStars(mode)}/${GangLevels.count * 3}',
                                 style: const TextStyle(color: kDashInk, fontSize: 17, fontWeight: FontWeight.w900),
                               ),
                             ],
                           ),
                         ),
+                        const SizedBox(width: 10),
+                        DifficultyPicker(appState: state, sound: widget.sound, small: small),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -112,17 +121,18 @@ class _GangLevelMapScreenState extends State<GangLevelMapScreen> {
                       child: LayoutBuilder(
                         builder: (context, box) {
                           final height = max(136.0, box.maxHeight / GangWorld.values.length - 12);
-                          final controller = _scroll ??= ScrollController(
+                          final controller = _scroll[mode] ??= ScrollController(
                             initialScrollOffset: height > 136 ? 0 : (highest - 1) ~/ GangLevels.perWorld * (height + 10),
                           );
                           return ListView(
+                            key: ValueKey(mode),
                             controller: controller,
                             padding: const EdgeInsets.only(bottom: 12),
                             children: [
                               for (final world in GangWorld.values)
                                 Padding(
                                   padding: const EdgeInsets.only(bottom: 10),
-                                  child: SizedBox(height: height, child: _worldBand(world, highest)),
+                                  child: SizedBox(height: height, child: _worldBand(mode, world, highest)),
                                 ),
                             ],
                           );
@@ -139,7 +149,7 @@ class _GangLevelMapScreenState extends State<GangLevelMapScreen> {
     );
   }
 
-  Widget _worldBand(GangWorld world, int highest) {
+  Widget _worldBand(BalloonDifficulty mode, GangWorld world, int highest) {
     final first = world.index * GangLevels.perWorld + 1;
     final colors = GangWorldColors.of(world);
     return Container(
@@ -168,7 +178,7 @@ class _GangLevelMapScreenState extends State<GangLevelMapScreen> {
               children: [
                 for (var n = first; n < first + GangLevels.perWorld; n++)
                   Expanded(
-                    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: _tile(n, highest)),
+                    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: _tile(mode, n, highest)),
                   ),
               ],
             ),
@@ -178,9 +188,9 @@ class _GangLevelMapScreenState extends State<GangLevelMapScreen> {
     );
   }
 
-  Widget _tile(int n, int highest) {
-    final level = GangLevels.all[n - 1];
-    final stars = widget.appState.balloonLevelProgress(n).stars;
+  Widget _tile(BalloonDifficulty mode, int n, int highest) {
+    final level = GangLevels.of(mode)[n - 1];
+    final stars = widget.appState.balloonLevelProgress(n, mode).stars;
     final unlocked = n <= highest;
     final current = n == highest && stars == 0;
     return Semantics(

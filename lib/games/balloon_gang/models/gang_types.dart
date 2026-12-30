@@ -1,4 +1,5 @@
 import 'dart:math';
+import '../../../core/app_theme.dart';
 
 /// The animal heroes. [unlockAfter] is the level that has to be won first.
 enum GuardKind {
@@ -9,7 +10,7 @@ enum GuardKind {
   squirrel('squirrel', 'Egon', 'Rollt Nüsse über den Weg', 200, 6, ['Flinke Pfoten', 'Dicke Nüsse', 'Nuss-Lawine']),
   raccoon('raccoon', 'Rocco', 'Wirft große Farbbomben', 250, 8, ['Schneller werfen', 'Größerer Klecks', 'Mega-Bombe']),
   elephant('elephant', 'Elli', 'Spritzt Ballons mit Wasser zurück', 220, 10, ['Größerer Platscher', 'Starker Strahl', 'Riesenwelle']),
-  owl('owl', 'Ula', 'Trifft ganz weit weg', 300, 12, ['Schneller Flug', 'Starke Federn', 'Super-Federn']),
+  owl('owl', 'Eulilia', 'Trifft ganz weit weg', 300, 12, ['Schneller Flug', 'Starke Federn', 'Super-Federn']),
   rat('rat', 'Pinky', 'Nagt Steinballons auf', 220, 14, ['Flinke Zähne', 'Stahlzähne', 'Drei Bisse auf einmal']),
   sheep('sheep', 'Wolli', 'Blitze springen von Ballon zu Ballon', 280, 16, ['Springt weiter', 'Starker Blitz', 'Mega-Gewitter']);
 
@@ -28,10 +29,13 @@ enum GuardKind {
 }
 
 /// What a hero can do with its upgrades from the level ([tier] 0-3) and its
-/// permanent level (1-10).
+/// permanent level (1-20). The levels above 10 are made for the harder modes.
 class GuardStats {
-  static const int maxLevel = 10;
-  static const List<int> _gemCosts = [10, 20, 30, 45, 60, 80, 100, 130, 160];
+  static const int maxLevel = 20;
+  static const List<int> _gemCosts = [
+    10, 20, 30, 45, 60, 80, 100, 130, 160, //
+    180, 200, 220, 240, 260, 290, 320, 350, 380, 420,
+  ];
 
   final double range;
   final double cooldown;
@@ -72,7 +76,7 @@ class GuardStats {
   factory GuardStats.of(GuardKind kind, int tier, int level) {
     final fast = 1 + 0.07 * (level - 1);
     final far = 0.04 * (level - 1);
-    final strong = level >= 10 ? 2 : (level >= 5 ? 1 : 0);
+    final strong = level ~/ 5; // steps at 5, 10, 15 and 20
     T up<T>(int from, T before, T after) => tier >= from ? after : before;
     return switch (kind) {
       GuardKind.hedgehog => GuardStats._(
@@ -104,7 +108,7 @@ class GuardStats {
       GuardKind.squirrel => GuardStats._(
           range: 2.8 + far,
           cooldown: up(1, 1.6, 1.15) / fast,
-          damage: 1 + min(strong, 1),
+          damage: 1 + (strong + 1) ~/ 2,
           pierce: up(2, 3, 7),
           shots: up(3, 1, 3),
         ),
@@ -216,6 +220,10 @@ enum GangWorld {
 /// Later levels need stronger heroes and therefore pay better.
 int _gems(int level) => 20 + 3 * level + 8 * max(0, level - 9);
 
-int gemsForWin(int level, int newStars) => _gems(level) + 15 * newStars;
+double _bonus(BalloonDifficulty mode) => const [1.0, 1.6, 2.4][mode.index];
 
-int gemsForLoss(int level, int wavesDone, int waves) => max(3, (_gems(level) * 0.5 * wavesDone / waves).round());
+int gemsForWin(int level, int newStars, [BalloonDifficulty mode = BalloonDifficulty.easy]) =>
+    ((_gems(level) + 15 * newStars) * _bonus(mode)).round();
+
+int gemsForLoss(int level, int wavesDone, int waves, [BalloonDifficulty mode = BalloonDifficulty.easy]) =>
+    max(3, (_gems(level) * _bonus(mode) * 0.5 * wavesDone / waves).round());
